@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SchoolTrack Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<header>
+    <h1>School Dropout Tracking System</h1>
+</header>
+
+<div class="container">
+
+    <div class="sidebar">
+        <h2>SchoolTrack</h2>
+
+        <a href="/">Dashboard</a>
+        <a href="/students">Student Records</a>
+        <a href="#">Attendance</a>
+        <a href="#">Warning List</a>
+        <a href="#">Follow-up Records</a>
+    </div>
+
+    <div class="main">
+
+        <div class="welcome">
+            <h2>Teacher Dashboard</h2>
+            <p>Welcome! Monitor student attendance and identify
+            students at risk of dropping out.</p>
+        </div>
+
+        <div class="cards">
+
+            <div class="card">
+                <h3>Total Students</h3>
+                <p>0</p>
+            </div>
+
+            <div class="card">
+                <h3>Low Attendance</h3>
+                <p>0</p>
+            </div>
+
+            <div class="card">
+                <h3>At-Risk Students</h3>
+                <p>0</p>
+            </div>
+
+            <div class="card">
+                <h3>Follow-ups</h3>
+                <p>0</p>
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+</body>
+</html>
