@@ -198,6 +198,3 @@ Student record endpoints require authentication.
 - Harshitha Pathi.L
 - Meghana.J
 
-## Disclaimer
-
-SchoolTrack is an academic prototype designed to support student monitoring and early intervention. Risk classifications are indicators for supportive follow-up and should not be used to label students or make decisions without human judgment.
