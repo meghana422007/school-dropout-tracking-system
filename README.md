@@ -85,4 +85,119 @@ SchoolTrack/
 │   ├── main.py
 │   ├── models.py
 │   ├── schemas.py
-│   ├
+│   ├── database.py
+│   └── requirements.txt
+│
+├── frontend/
+│   ├── src/
+│   │   └── App.tsx
+│   ├── public/
+│   ├── package.json
+│   └── index.html
+│
+└── README.md
+```
+
+## Installation and Setup
+
+### Prerequisites
+
+- Python
+- Node.js and npm
+- Git
+
+### Backend Setup
+
+1. Navigate to the backend directory:
+
+```bash
+cd backend
+```
+
+2. Install the dependencies:
+
+```bash
+pip install -r requirements.txt
+```
+
+3. Start the backend server:
+
+```bash
+uvicorn main:app --reload
+```
+
+4. Open the API documentation:
+
+http://127.0.0.1:8000/docs
+
+### Frontend Setup
+
+1. Navigate to the frontend directory:
+
+```bash
+cd frontend
+```
+
+2. Install dependencies:
+
+```bash
+npm install
+```
+
+3. Start the frontend:
+
+```bash
+npm run dev
+```
+
+4. Open the local website using the URL displayed in the terminal.
+
+## API Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/` | API welcome message |
+| GET | `/health` | Health check |
+| POST | `/login` | Teacher authentication |
+| GET | `/students` | Retrieve student records |
+| POST | `/students` | Add a student |
+| GET | `/students/{student_id}` | Retrieve a student by ID |
+
+Student record endpoints require authentication.
+
+## Project Workflow
+
+1. Teacher logs in to the system.
+2. Teacher adds student information.
+3. The backend calculates the student's risk score.
+4. The student is categorized into a risk level.
+5. The dashboard displays student information and risk status.
+6. Teachers prioritize students who need support.
+7. Teachers plan follow-ups with students and parents.
+8. Follow-up activities are tracked through the dashboard.
+
+## Live Deployment
+
+**Frontend:** https://schooltrack-frontend-t0o1.onrender.com
+
+**Backend:** https://school-dropout-tracking-system.onrender.com
+
+## Future Enhancements
+
+- Persistent database hosting.
+- Improved follow-up notification system.
+- Attendance trend analysis.
+- Student risk history and progress tracking.
+- Reports and analytics for teachers.
+- Improved security and access control.
+
+## Team Members
+
+- Harshashree A B
+- Divyashree.S
+- Harshitha Pathi.L
+- Meghana.J
+
+## Disclaimer
+
+SchoolTrack is an academic prototype designed to support student monitoring and early intervention. Risk classifications are indicators for supportive follow-up and should not be used to label students or make decisions without human judgment.
