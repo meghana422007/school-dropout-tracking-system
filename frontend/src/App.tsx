@@ -162,7 +162,6 @@ function App() {
       return
     }
 
-    const attendance = Number(((present / working) * 100).toFixed(2))
 
     const payload = {
   name: form.name,
