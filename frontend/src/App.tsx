@@ -31,7 +31,7 @@ type StudentForm = {
   family_income: string
 }
 
-const API = 'http://127.0.0.1:8000/students'
+const API = 'https://school-dropout-tracking-system.onrender.com/students'
 
 const blankForm: StudentForm = {
   name: '',
