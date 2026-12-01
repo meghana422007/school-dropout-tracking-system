@@ -1,8 +1,8 @@
 
 import { useEffect, useState, type FormEvent } from 'react'
 import {
-  AlertTriangle, Bell, CalendarClock, CheckCircle2, ClipboardList,
-  GraduationCap, LayoutDashboard, Phone, Plus, RefreshCw, Search,
+  AlertTriangle, Bell, CheckCircle2, ClipboardList,
+  GraduationCap, LayoutDashboard, Plus, RefreshCw,
   TrendingDown, Users, X, LogOut
 } from 'lucide-react'
 
