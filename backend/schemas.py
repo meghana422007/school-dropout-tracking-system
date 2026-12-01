@@ -1,16 +1,29 @@
-from pydantic import BaseModel, ConfigDict
+
+from pydantic import BaseModel
 from typing import Optional
+
 
 class StudentCreate(BaseModel):
     name: str
     age: Optional[int] = None
     grade: Optional[str] = None
-    attendance: Optional[float] = 0
-    marks: Optional[float] = 0
-    family_income: Optional[float] = 0
+    working_days: int = 0
+    present_days: int = 0
+    marks: float = 0
+    family_income: float = 0
 
-class StudentResponse(StudentCreate):
+
+class StudentResponse(BaseModel):
     id: int
+    name: str
+    age: Optional[int] = None
+    grade: Optional[str] = None
+    working_days: int = 0
+    present_days: int = 0
+    attendance: float = 0
+    marks: float = 0
+    family_income: float = 0
     risk_level: str
 
-    model_config = ConfigDict(from_attributes=True)
+    class Config:
+        from_attributes = True

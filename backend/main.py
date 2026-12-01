@@ -1,4 +1,4 @@
-
+from sqlalchemy import text
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -14,6 +14,19 @@ from database import engine, SessionLocal
 from schemas import StudentCreate, StudentResponse
 
 models.Base.metadata.create_all(bind=engine)
+with engine.begin() as conn:
+    columns = conn.execute(text("PRAGMA table_info(students)")).fetchall()
+    column_names = [column[1] for column in columns]
+
+    if "working_days" not in column_names:
+        conn.execute(text(
+            "ALTER TABLE students ADD COLUMN working_days INTEGER DEFAULT 0"
+        ))
+
+    if "present_days" not in column_names:
+        conn.execute(text(
+            "ALTER TABLE students ADD COLUMN present_days INTEGER DEFAULT 0"
+        ))
 
 app = FastAPI(
     title="SchoolTrack API",
@@ -28,7 +41,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Login configuration
 SECRET_KEY = os.getenv("SECRET_KEY", "local-development-key-change-this")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 480
@@ -47,13 +59,22 @@ def get_db():
         db.close()
 
 
+def calculate_attendance(working_days, present_days):
+    if working_days <= 0:
+        return 0.0
+
+    return round((present_days / working_days) * 100, 2)
+
+
 def calculate_risk(attendance, marks, income):
     score = 0
 
     if attendance < 75:
         score += 2
+
     if marks < 40:
         score += 2
+
     if income < 10000:
         score += 1
 
@@ -136,14 +157,38 @@ def add_student(
     db: Session = Depends(get_db),
     teacher: str = Depends(get_current_teacher)
 ):
+    if student.working_days <= 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Working days must be greater than zero"
+        )
+
+    if student.present_days < 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Present days cannot be negative"
+        )
+
+    if student.present_days > student.working_days:
+        raise HTTPException(
+            status_code=400,
+            detail="Present days cannot exceed working days"
+        )
+
+    attendance = calculate_attendance(
+        student.working_days,
+        student.present_days
+    )
+
     risk = calculate_risk(
-        student.attendance or 0,
-        student.marks or 0,
-        student.family_income or 0
+        attendance,
+        student.marks,
+        student.family_income
     )
 
     new_student = models.Student(
         **student.model_dump(),
+        attendance=attendance,
         risk_level=risk
     )
 
