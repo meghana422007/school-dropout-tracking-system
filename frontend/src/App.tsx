@@ -165,14 +165,14 @@ function App() {
     const attendance = Number(((present / working) * 100).toFixed(2))
 
     const payload = {
-      name: form.name,
-      age: form.age ? Number(form.age) : null,
-      grade: form.grade,
-      attendance,
-      marks: Number(form.marks),
-      family_income: Number(form.family_income)
-    }
-
+  name: form.name,
+  age: form.age ? Number(form.age) : null,
+  grade: form.grade,
+  present_days: present,
+  working_days: working,
+  marks: Number(form.marks),
+  family_income: Number(form.family_income)
+}
     try {
       setLoading(true)
 
