@@ -1,8 +1,9 @@
+
 import { useEffect, useState, type ReactNode, type FormEvent } from 'react'
 import {
   AlertTriangle, Bell, CalendarClock, CheckCircle2, ClipboardList,
   GraduationCap, LayoutDashboard, Phone, Plus, RefreshCw, Search,
-  TrendingDown, Users, X
+  TrendingDown, Users, X, LogOut
 } from 'lucide-react'
 
 type Student = {
@@ -31,7 +32,7 @@ type StudentForm = {
   family_income: string
 }
 
-const API = 'https://school-dropout-tracking-system.onrender.com/students'
+const API = 'https://school-dropout-tracking-system.onrender.com'
 
 const blankForm: StudentForm = {
   name: '',
@@ -43,7 +44,9 @@ const blankForm: StudentForm = {
 }
 
 function today() {
-  return new Date().toISOString().slice(0, 10)
+  const d = new Date()
+  const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+  return local.toISOString().slice(0, 10)
 }
 
 function safeDate(value: string) {
@@ -87,6 +90,14 @@ export default function App() {
   const [followups, setFollowups] = useState<Record<number, Followup>>({})
   const [saving, setSaving] = useState(false)
 
+  const [token, setToken] = useState<string | null>(
+    localStorage.getItem('schooltrack-token')
+  )
+  const [loginUsername, setLoginUsername] = useState('')
+  const [loginPassword, setLoginPassword] = useState('')
+  const [loginError, setLoginError] = useState('')
+  const [loginLoading, setLoginLoading] = useState(false)
+
   useEffect(() => {
     try {
       const saved = localStorage.getItem('schooltrack-followups')
@@ -100,24 +111,91 @@ export default function App() {
     localStorage.setItem('schooltrack-followups', JSON.stringify(followups))
   }, [followups])
 
-  async function fetchStudents() {
+  function logout() {
+    localStorage.removeItem('schooltrack-token')
+    setToken(null)
+    setStudents([])
+    setLoginPassword('')
+    setLoginUsername('')
+    setError('')
+    setLoading(false)
+  }
+
+  async function handleLogin(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    setLoginLoading(true)
+    setLoginError('')
+
+    try {
+      const formData = new URLSearchParams()
+      formData.append('username', loginUsername)
+      formData.append('password', loginPassword)
+
+      const res = await fetch(`${API}/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        body: formData
+      })
+
+      if (!res.ok) {
+        setLoginError('Incorrect username or password.')
+        return
+      }
+
+      const data = await res.json()
+
+      localStorage.setItem('schooltrack-token', data.access_token)
+      setToken(data.access_token)
+      setLoginPassword('')
+      await fetchStudents(data.access_token)
+    } catch {
+      setLoginError('Could not connect to the server.')
+    } finally {
+      setLoginLoading(false)
+    }
+  }
+
+  async function fetchStudents(authToken = token) {
+    if (!authToken) {
+      setLoading(false)
+      return
+    }
+
     setLoading(true)
     setError('')
+
     try {
-      const res = await fetch(API)
+      const res = await fetch(`${API}/students`, {
+        headers: {
+          Authorization: `Bearer ${authToken}`
+        }
+      })
+
+      if (res.status === 401) {
+        logout()
+        return
+      }
+
       if (!res.ok) throw new Error()
+
       const data = await res.json()
       setStudents(data)
     } catch {
-      setError('Could not connect to backend. Make sure the backend is running.')
+      setError('Could not connect to backend. Please try again.')
     } finally {
       setLoading(false)
     }
   }
 
   useEffect(() => {
-    void fetchStudents()
-  }, [])
+    if (token) {
+      void fetchStudents(token)
+    } else {
+      setLoading(false)
+    }
+  }, [token])
 
   const high = students.filter(s =>
     (s.risk_level || '').toLowerCase() === 'high'
@@ -187,11 +265,19 @@ export default function App() {
           : 0
       }
 
-      const res = await fetch(API, {
+      const res = await fetch(`${API}/students`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
         body: JSON.stringify(payload)
       })
+
+      if (res.status === 401) {
+        logout()
+        return
+      }
 
       if (!res.ok) throw new Error()
 
@@ -199,12 +285,80 @@ export default function App() {
       setForm(blankForm)
       await fetchStudents()
     } catch {
-      setError('Could not save student. Check that the backend is running.')
+      setError('Could not save student. Please try again.')
     } finally {
       setSaving(false)
     }
   }
 
+  // LOGIN SCREEN
+  if (!token) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-950 p-5">
+        <div className="w-full max-w-md rounded-2xl bg-white p-8 shadow-2xl">
+          <div className="mb-6 flex items-center gap-3">
+            <div className="rounded-xl bg-blue-600 p-3 text-white">
+              <GraduationCap size={28} />
+            </div>
+            <div>
+              <h1 className="text-2xl font-bold">SchoolTrack</h1>
+              <p className="text-sm text-slate-500">Teacher login</p>
+            </div>
+          </div>
+
+          <h2 className="mb-2 text-xl font-bold">Welcome back</h2>
+          <p className="mb-6 text-sm text-slate-500">
+            Sign in to access the student support dashboard.
+          </p>
+
+          <form onSubmit={handleLogin} className="space-y-4">
+            <label className="block text-sm font-medium">
+              Username
+              <input
+                required
+                value={loginUsername}
+                onChange={e => setLoginUsername(e.target.value)}
+                className="mt-1 block w-full rounded-lg border px-3 py-3"
+                placeholder="Enter teacher username"
+              />
+            </label>
+
+            <label className="block text-sm font-medium">
+              Password
+              <input
+                required
+                type="password"
+                value={loginPassword}
+                onChange={e => setLoginPassword(e.target.value)}
+                className="mt-1 block w-full rounded-lg border px-3 py-3"
+                placeholder="Enter password"
+              />
+            </label>
+
+            {loginError && (
+              <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+                {loginError}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={loginLoading}
+              className="w-full rounded-xl bg-blue-600 py-3 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+            >
+              {loginLoading ? 'Signing in…' : 'Login'}
+            </button>
+          </form>
+
+          <p className="mt-5 text-center text-xs text-slate-400">
+            SchoolTrack · Student support system
+          </p>
+        </div>
+      </div>
+    )
+  }
+
+  // DASHBOARD
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800">
       <div className="flex min-h-screen">
@@ -260,7 +414,7 @@ export default function App() {
               </p>
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 onClick={() => void fetchStudents()}
                 className="flex items-center gap-2 rounded-xl border bg-white px-4 py-2.5 text-sm font-semibold shadow-sm hover:bg-slate-50"
@@ -273,6 +427,13 @@ export default function App() {
                 className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
               >
                 <Plus size={17}/> Add student
+              </button>
+
+              <button
+                onClick={logout}
+                className="flex items-center gap-2 rounded-xl border bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                <LogOut size={16}/> Logout
               </button>
             </div>
           </header>

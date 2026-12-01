@@ -1,5 +1,12 @@
-from fastapi import FastAPI, Depends
+
+import os
+import secrets
+from datetime import datetime, timedelta, timezone
+
+from jose import JWTError, jwt
+from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
 import models
@@ -21,12 +28,24 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Login configuration
+SECRET_KEY = os.getenv("SECRET_KEY", "local-development-key-change-this")
+ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_MINUTES = 480
+
+TEACHER_USERNAME = os.getenv("TEACHER_USERNAME", "teacher")
+TEACHER_PASSWORD = os.getenv("TEACHER_PASSWORD", "ChangeMe123!")
+
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
+
+
 def get_db():
     db = SessionLocal()
     try:
         yield db
     finally:
         db.close()
+
 
 def calculate_risk(attendance, marks, income):
     score = 0
@@ -45,16 +64,78 @@ def calculate_risk(attendance, marks, income):
     else:
         return "Low"
 
+
+def create_access_token(username):
+    expire = datetime.now(timezone.utc) + timedelta(
+        minutes=ACCESS_TOKEN_EXPIRE_MINUTES
+    )
+
+    payload = {
+        "sub": username,
+        "exp": expire
+    }
+
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def get_current_teacher(token: str = Depends(oauth2_scheme)):
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Please log in to access student records",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        username = payload.get("sub")
+
+        if username != TEACHER_USERNAME:
+            raise credentials_exception
+
+    except JWTError:
+        raise credentials_exception
+
+    return username
+
+
 @app.get("/")
 def home():
     return {"message": "Welcome to SchoolTrack API"}
+
 
 @app.get("/health")
 def health_check():
     return {"status": "healthy"}
 
+
+@app.post("/login")
+def login(form_data: OAuth2PasswordRequestForm = Depends()):
+    username_ok = secrets.compare_digest(
+        form_data.username, TEACHER_USERNAME
+    )
+    password_ok = secrets.compare_digest(
+        form_data.password, TEACHER_PASSWORD
+    )
+
+    if not username_ok or not password_ok:
+        raise HTTPException(
+            status_code=401,
+            detail="Incorrect username or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    return {
+        "access_token": create_access_token(form_data.username),
+        "token_type": "bearer"
+    }
+
+
 @app.post("/students", response_model=StudentResponse)
-def add_student(student: StudentCreate, db: Session = Depends(get_db)):
+def add_student(
+    student: StudentCreate,
+    db: Session = Depends(get_db),
+    teacher: str = Depends(get_current_teacher)
+):
     risk = calculate_risk(
         student.attendance or 0,
         student.marks or 0,
@@ -72,12 +153,29 @@ def add_student(student: StudentCreate, db: Session = Depends(get_db)):
 
     return new_student
 
+
 @app.get("/students", response_model=list[StudentResponse])
-def get_students(db: Session = Depends(get_db)):
+def get_students(
+    db: Session = Depends(get_db),
+    teacher: str = Depends(get_current_teacher)
+):
     return db.query(models.Student).all()
 
+
 @app.get("/students/{student_id}", response_model=StudentResponse)
-def get_student(student_id: int, db: Session = Depends(get_db)):
-    return db.query(models.Student).filter(
+def get_student(
+    student_id: int,
+    db: Session = Depends(get_db),
+    teacher: str = Depends(get_current_teacher)
+):
+    student = db.query(models.Student).filter(
         models.Student.id == student_id
     ).first()
+
+    if student is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Student not found"
+        )
+
+    return student
