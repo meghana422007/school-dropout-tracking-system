@@ -1,66 +1,47 @@
-# SchoolTrack – Student Dropout Tracking and Support System
 
-## About the Project
+# SchoolTrack – Student Dropout Tracking System
 
-SchoolTrack is a web-based student monitoring and support system designed to help teachers identify students who may be at risk of dropping out of school. It analyses important student indicators such as attendance, academic performance and family income to identify risk levels and support timely intervention.
-
-The system provides teachers with a dashboard to monitor students, prioritize support and plan follow-ups with students and parents.
-
-## Problem Statement
-
-Students may discontinue their education due to poor attendance, academic difficulties and financial challenges. These warning signs may go unnoticed without a systematic monitoring process.
-
-SchoolTrack aims to help teachers identify students who need additional support and encourage timely intervention to reduce the risk of school dropout.
-
-## Objectives
-
-- Identify students who may be at risk of dropping out.
-- Monitor student attendance and academic performance.
-- Categorize students into High, Medium and Low risk levels.
-- Help teachers prioritize student support.
-- Provide follow-up reminders for student and parent communication.
-- Maintain student records through a centralized dashboard.
+SchoolTrack is a web-based student support system designed to help teachers identify students who may be at risk of dropping out of school. It uses student attendance, academic performance and family income indicators to identify risk levels and support timely follow-up.
 
 ## Features
 
-- **Teacher Login:** Secure teacher authentication.
+- **Teacher Login:** Secure login for teachers.
 - **Student Management:** Add and view student records.
-- **Risk Assessment:** Automatically calculates student risk levels based on attendance, marks and family income.
-- **Dashboard:** Displays student statistics and risk distribution.
-- **Priority Support:** Highlights students who require attention.
-- **Follow-up Reminders:** Helps teachers plan student and parent communication.
-- **Follow-up Tracking:** Mark contact activities as completed.
-- **Search and Filtering:** Find students and filter records.
-- **Student Monitoring:** View student information and risk status.
+- **Attendance Tracking:** Track working days and present days.
+- **Attendance Percentage:** Automatically calculates student attendance.
+- **Risk Detection:** Identifies students as Low, Medium or High risk.
+- **Dashboard:** Displays student statistics and risk summaries.
+- **Follow-up Reminders:** Helps teachers keep track of students who need follow-up.
+- **Parent Contact Details:** Stores parent contact numbers for communication.
+- **Student Details:** Displays individual student information.
 
-## Risk Assessment System
+## Risk Assessment
 
-SchoolTrack calculates a risk score based on the following indicators:
+SchoolTrack uses multiple indicators to calculate student risk.
 
-| Indicator | Condition | Score |
-|---|---|---:|
-| Attendance | Below 75% | +2 |
-| Academic Marks | Below 40 | +2 |
-| Family Income | Below ₹10,000 | +1 |
+| Indicator | Risk Points |
+|---|---:|
+| Attendance below 75% | 2 |
+| Marks below 40 | 2 |
+| Family income below ₹10,000 | 1 |
 
-### Risk Classification
+### Risk Levels
 
-| Risk Score | Risk Level |
+| Total Points | Risk Level |
 |---|---|
-| 4 or more | High |
-| 2–3 | Medium |
 | 0–1 | Low |
+| 2–3 | Medium |
+| 4 or more | High |
 
-The risk score is intended to support teacher decision-making and is not a definitive measure of a student's likelihood of dropping out.
+The risk level is intended to help teachers identify students who may need additional support. It is not a definitive prediction of dropout.
 
-## Technology Stack
+## Technologies Used
 
 ### Frontend
 - React
 - TypeScript
 - Vite
-- Tailwind CSS
-- Lucide React
+- CSS
 
 ### Backend
 - Python
@@ -70,131 +51,51 @@ The risk score is intended to support teacher decision-making and is not a defin
 ### Database
 - SQLite
 
-### Authentication
-- OAuth2 Password Flow
-- JWT (JSON Web Token)
-
 ### Deployment
 - Render
+- GitHub
 
 ## Project Structure
 
 ```text
-SchoolTrack/
+school-dropout-tracking-system/
+│
 ├── backend/
 │   ├── main.py
 │   ├── models.py
 │   ├── schemas.py
-│   ├── database.py
-│   └── requirements.txt
+│   └── database.py
 │
 ├── frontend/
 │   ├── src/
 │   │   └── App.tsx
 │   ├── public/
 │   ├── package.json
-│   └── index.html
+│   └── vite.config.ts
 │
 └── README.md
 ```
 
-## Installation and Setup
+## How It Works
 
-### Prerequisites
+1. The teacher logs into the SchoolTrack dashboard.
+2. The teacher adds student details.
+3. Attendance, marks and family income are recorded.
+4. The system calculates attendance percentage.
+5. The system evaluates risk indicators.
+6. Students are categorized into Low, Medium or High risk.
+7. The dashboard highlights students who may need support.
+8. Teachers can plan follow-ups and parent communication.
 
-- Python
-- Node.js and npm
-- Git
-
-### Backend Setup
-
-1. Navigate to the backend directory:
-
-```bash
-cd backend
-```
-
-2. Install the dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
-3. Start the backend server:
-
-```bash
-uvicorn main:app --reload
-```
-
-4. Open the API documentation:
-
-http://127.0.0.1:8000/docs
-
-### Frontend Setup
-
-1. Navigate to the frontend directory:
-
-```bash
-cd frontend
-```
-
-2. Install dependencies:
-
-```bash
-npm install
-```
-
-3. Start the frontend:
-
-```bash
-npm run dev
-```
-
-4. Open the local website using the URL displayed in the terminal.
-
-## API Endpoints
-
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/` | API welcome message |
-| GET | `/health` | Health check |
-| POST | `/login` | Teacher authentication |
-| GET | `/students` | Retrieve student records |
-| POST | `/students` | Add a student |
-| GET | `/students/{student_id}` | Retrieve a student by ID |
-
-Student record endpoints require authentication.
-
-## Project Workflow
-
-1. Teacher logs in to the system.
-2. Teacher adds student information.
-3. The backend calculates the student's risk score.
-4. The student is categorized into a risk level.
-5. The dashboard displays student information and risk status.
-6. Teachers prioritize students who need support.
-7. Teachers plan follow-ups with students and parents.
-8. Follow-up activities are tracked through the dashboard.
-
-## Live Deployment
+## Live Demo
 
 **Frontend:** https://schooltrack-frontend-t0o1.onrender.com
 
-**Backend:** https://school-dropout-tracking-system.onrender.com
+**Backend API:** https://school-dropout-tracking-system.onrender.com
 
-## Future Enhancements
+## Purpose
 
-- Persistent database hosting.
-- Improved follow-up notification system.
-- Attendance trend analysis.
-- Student risk history and progress tracking.
-- Reports and analytics for teachers.
-- Improved security and access control.
+The purpose of SchoolTrack is to support early identification of students who may face difficulties continuing their education. By providing teachers with student indicators and follow-up reminders, the system aims to encourage timely support and help reduce school dropout.
 
-## Team Members
 
-- Harshashree A B
-- Divyashree.S
-- Harshitha Pathi.L
-- Meghana.J
-
+Developed as a student project.
