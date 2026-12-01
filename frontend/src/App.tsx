@@ -1,5 +1,5 @@
 
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import {
   AlertTriangle, Bell, CheckCircle2, ClipboardList,
   GraduationCap, LayoutDashboard, Plus, RefreshCw,
@@ -11,6 +11,7 @@ type Student = {
   name: string
   age?: number | null
   grade?: string | null
+  parent_phone?: string | null
   attendance: number
   marks: number
   family_income: number
@@ -27,6 +28,7 @@ type StudentForm = {
   name: string
   age: string
   grade: string
+  parent_phone: string
   present_days: string
   working_days: string
   marks: string
@@ -40,6 +42,7 @@ const emptyForm: StudentForm = {
   name: '',
   age: '',
   grade: '',
+  parent_phone: '',
   present_days: '',
   working_days: '',
   marks: '',
@@ -162,16 +165,17 @@ function App() {
       return
     }
 
-
     const payload = {
-  name: form.name,
-  age: form.age ? Number(form.age) : null,
-  grade: form.grade,
-  present_days: present,
-  working_days: working,
-  marks: Number(form.marks),
-  family_income: Number(form.family_income)
-}
+      name: form.name,
+      age: form.age ? Number(form.age) : null,
+      grade: form.grade,
+      parent_phone: form.parent_phone,
+      present_days: present,
+      working_days: working,
+      marks: Number(form.marks),
+      family_income: Number(form.family_income)
+    }
+
     try {
       setLoading(true)
 
@@ -201,6 +205,7 @@ function App() {
 
   const high = students.filter(s => s.risk_level?.toLowerCase() === 'high')
   const medium = students.filter(s => s.risk_level?.toLowerCase() === 'medium')
+
   const pending = students.filter(s => {
     const f = followups[s.id]
     return isAtRisk(s) && (!f || !f.contacted)
@@ -589,6 +594,15 @@ function App() {
                 onChange={e => setForm({ ...form, grade: e.target.value })}
               />
 
+              <label>Parent mobile number</label>
+              <input
+                style={styles.input}
+                type="tel"
+                placeholder="+91XXXXXXXXXX"
+                value={form.parent_phone}
+                onChange={e => setForm({ ...form, parent_phone: e.target.value })}
+              />
+
               <div style={{
                 background: '#eff6ff',
                 border: '1px solid #bfdbfe',
@@ -706,6 +720,7 @@ function App() {
             </button>
             <h2>{selected.name}</h2>
             <p>Grade: {selected.grade || '-'}</p>
+            <p>Parent phone: {selected.parent_phone || 'Not provided'}</p>
             <p>Age: {selected.age || '-'}</p>
             <p>Attendance: {selected.attendance}%</p>
             <p>Marks: {selected.marks}%</p>
@@ -731,7 +746,7 @@ function App() {
 function Stat({
   icon, label, value, color = '#2563eb'
 }: {
-  icon?: React.ReactNode
+  icon?: ReactNode
   label: string
   value: number
   color?: string

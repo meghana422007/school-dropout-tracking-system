@@ -1,4 +1,3 @@
-
 from pydantic import BaseModel
 from typing import Optional
 
@@ -11,6 +10,7 @@ class StudentCreate(BaseModel):
     present_days: int = 0
     marks: float = 0
     family_income: float = 0
+    parent_phone: Optional[str] = None
 
 
 class StudentResponse(BaseModel):
@@ -24,6 +24,7 @@ class StudentResponse(BaseModel):
     marks: float = 0
     family_income: float = 0
     risk_level: str
+    parent_phone: Optional[str] = None
 
     class Config:
         from_attributes = True

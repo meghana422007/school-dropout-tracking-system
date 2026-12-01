@@ -1,4 +1,3 @@
-
 from sqlalchemy import Column, Integer, String, Float
 from database import Base
 
@@ -20,3 +19,6 @@ class Student(Base):
     marks = Column(Float, default=0.0)
     family_income = Column(Float, default=0.0)
     risk_level = Column(String, default="Unknown")
+
+    # Parent contact for SMS reminders
+    parent_phone = Column(String, nullable=True)

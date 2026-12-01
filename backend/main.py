@@ -1,6 +1,11 @@
+
 from sqlalchemy import text
 import os
 import secrets
+import urllib.request
+import urllib.parse
+import urllib.error
+import base64
 from datetime import datetime, timedelta, timezone
 
 from jose import JWTError, jwt
@@ -13,7 +18,10 @@ import models
 from database import engine, SessionLocal
 from schemas import StudentCreate, StudentResponse
 
+# Create tables
 models.Base.metadata.create_all(bind=engine)
+
+# Migrate existing database
 with engine.begin() as conn:
     columns = conn.execute(text("PRAGMA table_info(students)")).fetchall()
     column_names = [column[1] for column in columns]
@@ -27,6 +35,12 @@ with engine.begin() as conn:
         conn.execute(text(
             "ALTER TABLE students ADD COLUMN present_days INTEGER DEFAULT 0"
         ))
+
+    if "parent_phone" not in column_names:
+        conn.execute(text(
+            "ALTER TABLE students ADD COLUMN parent_phone VARCHAR"
+        ))
+
 
 app = FastAPI(
     title="SchoolTrack API",
@@ -47,6 +61,12 @@ ACCESS_TOKEN_EXPIRE_MINUTES = 480
 
 TEACHER_USERNAME = os.getenv("TEACHER_USERNAME", "teacher")
 TEACHER_PASSWORD = os.getenv("TEACHER_PASSWORD", "ChangeMe123!")
+
+# SMS configuration - set these in Render environment variables
+TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID")
+TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN")
+TWILIO_FROM_PHONE = os.getenv("TWILIO_FROM_PHONE")
+TEACHER_PHONE = os.getenv("TEACHER_PHONE")
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
 
@@ -84,6 +104,81 @@ def calculate_risk(attendance, marks, income):
         return "Medium"
     else:
         return "Low"
+
+
+def send_sms(phone_number, message):
+    """Send SMS through Twilio. Returns True on success."""
+    if not all([
+        TWILIO_ACCOUNT_SID,
+        TWILIO_AUTH_TOKEN,
+        TWILIO_FROM_PHONE
+    ]):
+        print("SMS not configured. Skipping SMS.")
+        return False
+
+    if not phone_number:
+        print("Phone number missing. Skipping SMS.")
+        return False
+
+    url = (
+        f"https://api.twilio.com/2010-04-01/Accounts/"
+        f"{TWILIO_ACCOUNT_SID}/Messages.json"
+    )
+
+    data = urllib.parse.urlencode({
+        "To": phone_number,
+        "From": TWILIO_FROM_PHONE,
+        "Body": message
+    }).encode("utf-8")
+
+    credentials = base64.b64encode(
+        f"{TWILIO_ACCOUNT_SID}:{TWILIO_AUTH_TOKEN}".encode()
+    ).decode()
+
+    request = urllib.request.Request(
+        url,
+        data=data,
+        headers={
+            "Authorization": f"Basic {credentials}",
+            "Content-Type": "application/x-www-form-urlencoded"
+        }
+    )
+
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            print("SMS request accepted.")
+            return response.status in (200, 201)
+
+    except Exception as error:
+        print(f"SMS sending failed: {type(error).__name__}")
+        return False
+
+
+def send_risk_notifications(student):
+    """Send alerts to the parent and teacher for Medium/High risk."""
+    if student.risk_level not in ("Medium", "High"):
+        return
+
+    parent_message = (
+        f"SchoolTrack: Your child {student.name} needs additional "
+        f"school support. Attendance: {student.attendance}%. "
+        f"Please contact the school teacher."
+    )
+
+    teacher_message = (
+        f"SchoolTrack alert: {student.name} is flagged "
+        f"{student.risk_level} risk. Attendance: "
+        f"{student.attendance}%. Please arrange a supportive "
+        f"student/parent follow-up."
+    )
+
+    if student.parent_phone:
+        send_sms(student.parent_phone, parent_message)
+
+    if TEACHER_PHONE:
+        send_sms(TEACHER_PHONE, teacher_message)
+    else:
+        print("Teacher phone not configured. Skipping teacher SMS.")
 
 
 def create_access_token(username):
@@ -195,6 +290,12 @@ def add_student(
     db.add(new_student)
     db.commit()
     db.refresh(new_student)
+
+    # Notify parent and teacher for Medium/High risk students
+    try:
+        send_risk_notifications(new_student)
+    except Exception as error:
+        print(f"Notification error: {type(error).__name__}")
 
     return new_student
 
