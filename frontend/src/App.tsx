@@ -1,9 +1,10 @@
 
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import {
-  AlertTriangle, Bell, CheckCircle2, ClipboardList,
-  GraduationCap, LayoutDashboard, Plus, RefreshCw,
-  TrendingDown, Users, X, LogOut, Pencil, Trash2, Download
+  GraduationCap, Users, AlertTriangle, RefreshCw, Plus,
+  LogOut, Download, Moon, Sun, Pencil, Trash2, Printer,
+  CalendarCheck, TrendingUp, ClipboardList, FileText,
+  MessageSquare, HeartHandshake, History, X, CheckCircle2
 } from 'lucide-react'
 
 type Student = {
@@ -12,86 +13,146 @@ type Student = {
   age?: number | null
   grade?: string | null
   parent_phone?: string | null
-  present_days?: number
-  working_days?: number
+  present_days: number
+  working_days: number
   attendance: number
   marks: number
   family_income: number
   risk_level: string
+  status: string
 }
 
-type Followup = {
-  due: string
+type Attendance = {
+  id: number
+  attendance_date: string
+  status: string
+  note?: string
+}
+
+type FollowUp = {
+  id: number
+  due_date?: string
+  contact_date?: string
   note: string
-  contacted: boolean
+  status: string
 }
 
-type StudentForm = {
-  name: string
-  age: string
-  grade: string
-  parent_phone: string
-  present_days: string
-  working_days: string
-  marks: string
-  family_income: string
+type Mark = {
+  id: number
+  assessment_name: string
+  marks: number
+  assessment_date: string
+  note?: string
 }
 
-const API = 'https://school-dropout-tracking-system.onrender.com'
-const FOLLOWUP_KEY = 'schooltrack-followups'
-
-const emptyForm: StudentForm = {
-  name: '',
-  age: '',
-  grade: '',
-  parent_phone: '',
-  present_days: '',
-  working_days: '',
-  marks: '',
-  family_income: ''
+type TeacherNote = {
+  id: number
+  note: string
+  created_by?: string
+  created_at?: string
 }
 
-function today() {
-  const d = new Date()
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000)
-    .toISOString().split('T')[0]
+type Intervention = {
+  id: number
+  action: string
+  assigned_teacher?: string
+  target_date?: string
+  status: string
+  progress_note?: string
 }
 
-function getFollowups(): Record<number, Followup> {
-  try {
-    return JSON.parse(localStorage.getItem(FOLLOWUP_KEY) || '{}')
-  } catch {
-    return {}
-  }
+type HistoryItem = {
+  id: number
+  description: string
+  changed_at?: string
+  changed_by?: string
 }
+
+const API = 'http://127.0.0.1:8000'
+const TOKEN_KEY = 'schooltrack-token'
 
 function App() {
-  const [token, setToken] = useState(localStorage.getItem('schooltrack-token') || '')
+  const [token, setToken] = useState(localStorage.getItem(TOKEN_KEY) || '')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [students, setStudents] = useState<Student[]>([])
-  const [followups, setFollowups] = useState<Record<number, Followup>>(getFollowups)
+  const [selected, setSelected] = useState<Student | null>(null)
+  const [activeTab, setActiveTab] = useState('Overview')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState<StudentForm>(emptyForm)
-  const [editingId, setEditingId] = useState<number | null>(null)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('All')
-  const [selected, setSelected] = useState<Student | null>(null)
+  const [dark, setDark] = useState(localStorage.getItem('schooltrack-dark') === 'true')
+  const [showForm, setShowForm] = useState(false)
+  const [editingId, setEditingId] = useState<number | null>(null)
 
-  useEffect(() => {
-    localStorage.setItem(FOLLOWUP_KEY, JSON.stringify(followups))
-  }, [followups])
+  const [form, setForm] = useState({
+    name: '', age: '', grade: '', parent_phone: '',
+    present_days: '', working_days: '', marks: '', family_income: '',
+    status: 'Active'
+  })
 
-  useEffect(() => {
-    if (token) loadStudents()
-  }, [token])
+  const [attendance, setAttendance] = useState<Attendance[]>([])
+  const [monthly, setMonthly] = useState<any[]>([])
+  const [followups, setFollowups] = useState<FollowUp[]>([])
+  const [marks, setMarks] = useState<Mark[]>([])
+  const [notes, setNotes] = useState<TeacherNote[]>([])
+  const [interventions, setInterventions] = useState<Intervention[]>([])
+  const [history, setHistory] = useState<HistoryItem[]>([])
+  const [grades, setGrades] = useState<any[]>([])
+
+  const bg = dark ? '#111827' : '#f4f7fb'
+  const card = dark ? '#1f2937' : '#ffffff'
+  const text = dark ? '#f9fafb' : '#172033'
+  const muted = dark ? '#cbd5e1' : '#64748b'
+  const border = dark ? '#374151' : '#e5eaf1'
+  const blue = '#2563eb'
+
+  const buttonStyle = (color = blue) => ({
+    background: color, color: 'white', border: 0,
+    padding: '10px 14px', borderRadius: 8,
+    cursor: 'pointer', fontWeight: 600
+  } as const)
+
+  const inputStyle = {
+    width: '100%', padding: 10, border: `1px solid ${border}`,
+    borderRadius: 8, boxSizing: 'border-box' as const,
+    marginTop: 5, marginBottom: 12, background: card, color: text
+  }
+
+  const cardStyle = {
+    background: card, color: text, border: `1px solid ${border}`,
+    borderRadius: 14, padding: 18, marginBottom: 16
+  }
+
+  async function api(path: string, options: RequestInit = {}) {
+    const res = await fetch(`${API}${path}`, {
+      ...options,
+      headers: {
+        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...options.headers
+      }
+    })
+
+    if (res.status === 401) {
+      logout()
+      throw new Error('Your session expired. Please log in again.')
+    }
+
+    if (!res.ok) {
+      const message = await res.text()
+      throw new Error(message || `Request failed (${res.status})`)
+    }
+
+    if (res.status === 204) return null
+    return res.json()
+  }
 
   async function login(e: FormEvent) {
     e.preventDefault()
-    setError('')
     setLoading(true)
+    setError('')
 
     try {
       const body = new URLSearchParams()
@@ -104,953 +165,667 @@ function App() {
         body
       })
 
-      if (!res.ok) throw new Error('Invalid username or password')
+      if (!res.ok) throw new Error('Incorrect username or password')
 
       const data = await res.json()
-      localStorage.setItem('schooltrack-token', data.access_token)
+      localStorage.setItem(TOKEN_KEY, data.access_token)
       setToken(data.access_token)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Login failed')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  async function loadStudents() {
-    if (!token) return
-
-    setLoading(true)
-    setError('')
-
-    try {
-      const res = await fetch(`${API}/students`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
-
-      if (res.status === 401) {
-        logout()
-        throw new Error('Session expired. Please log in again.')
-      }
-
-      if (!res.ok) throw new Error('Unable to load students')
-
-      setStudents(await res.json())
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Loading failed')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Login failed')
     } finally {
       setLoading(false)
     }
   }
 
   function logout() {
-    localStorage.removeItem('schooltrack-token')
+    localStorage.removeItem(TOKEN_KEY)
     setToken('')
     setStudents([])
     setSelected(null)
   }
 
-  function saveFollowup(id: number, update: Partial<Followup>) {
-    setFollowups(prev => ({
-      ...prev,
-      [id]: {
-        due: prev[id]?.due || '',
-        note: prev[id]?.note || '',
-        contacted: prev[id]?.contacted || false,
-        ...update
-      }
-    }))
-  }
-
-  function openAddForm() {
-    setEditingId(null)
-    setForm(emptyForm)
+  async function loadStudents() {
+    if (!token) return
+    setLoading(true)
     setError('')
-    setShowForm(true)
+
+    try {
+      const data = await api('/students')
+      setStudents(data)
+      const gradeData = await api('/analytics/grades')
+      setGrades(gradeData)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load students')
+    } finally {
+      setLoading(false)
+    }
   }
 
-  function openEditForm(student: Student) {
+  useEffect(() => {
+    if (token) loadStudents()
+  }, [token])
+
+  useEffect(() => {
+    localStorage.setItem('schooltrack-dark', String(dark))
+  }, [dark])
+
+  async function loadStudentFeatures(student: Student) {
+    setSelected(student)
+    setActiveTab('Profile')
+    setError('')
+
+    try {
+      const [a, m, f, n, i, h, mo] = await Promise.all([
+        api(`/students/${student.id}/attendance`),
+        api(`/students/${student.id}/marks`),
+        api(`/students/${student.id}/followups`),
+        api(`/students/${student.id}/notes`),
+        api(`/students/${student.id}/interventions`),
+        api(`/students/${student.id}/history`),
+        api(`/students/${student.id}/attendance/monthly`)
+      ])
+
+      setAttendance(a)
+      setMarks(m)
+      setFollowups(f)
+      setNotes(n)
+      setInterventions(i)
+      setHistory(h)
+      setMonthly(mo)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load student details')
+    }
+  }
+
+  function openAdd() {
+    setEditingId(null)
+    setForm({
+      name: '', age: '', grade: '', parent_phone: '',
+      present_days: '', working_days: '', marks: '',
+      family_income: '', status: 'Active'
+    })
+    setShowForm(true)
+    setError('')
+  }
+
+  function openEdit(student: Student) {
     setEditingId(student.id)
     setForm({
-      name: student.name || '',
-      age: student.age != null ? String(student.age) : '',
+      name: student.name,
+      age: student.age == null ? '' : String(student.age),
       grade: student.grade || '',
       parent_phone: student.parent_phone || '',
-      present_days: String(student.present_days ?? ''),
-      working_days: String(student.working_days ?? ''),
-      marks: String(student.marks ?? ''),
-      family_income: String(student.family_income ?? '')
+      present_days: String(student.present_days ?? 0),
+      working_days: String(student.working_days ?? 0),
+      marks: String(student.marks ?? 0),
+      family_income: String(student.family_income ?? 0),
+      status: student.status || 'Active'
     })
-    setSelected(null)
-    setError('')
     setShowForm(true)
-  }
-
-  function closeForm() {
-    setShowForm(false)
-    setEditingId(null)
-    setForm(emptyForm)
     setError('')
   }
 
   async function saveStudent(e: FormEvent) {
     e.preventDefault()
-    setError('')
-
     const working = Number(form.working_days)
     const present = Number(form.present_days)
-    const marks = Number(form.marks)
-    const income = Number(form.family_income)
-    const age = form.age ? Number(form.age) : null
 
     if (!form.name.trim()) {
-      setError('Please enter the student name.')
+      setError('Enter the student name.')
       return
     }
 
     if (!Number.isInteger(working) || working <= 0 ||
         !Number.isInteger(present) || present < 0 || present > working) {
-      setError('Enter valid attendance days. Present days cannot exceed working days.')
-      return
-    }
-
-    if (form.age && (!Number.isInteger(age) || Number(age) <= 0)) {
-      setError('Please enter a valid age.')
-      return
-    }
-
-    if (!Number.isFinite(marks) || marks < 0 || marks > 100) {
-      setError('Marks must be between 0 and 100.')
-      return
-    }
-
-    if (!Number.isFinite(income) || income < 0) {
-      setError('Please enter a valid family income.')
+      setError('Enter valid attendance days.')
       return
     }
 
     const payload = {
       name: form.name.trim(),
-      age,
-      grade: form.grade.trim(),
-      parent_phone: form.parent_phone.trim(),
-      present_days: present,
+      age: form.age ? Number(form.age) : null,
+      grade: form.grade,
+      parent_phone: form.parent_phone,
       working_days: working,
-      marks,
-      family_income: income
+      present_days: present,
+      marks: Number(form.marks),
+      family_income: Number(form.family_income),
+      status: form.status
     }
 
+    setLoading(true)
     try {
-      setLoading(true)
-
-      const isEditing = editingId !== null
-      const url = isEditing
-        ? `${API}/students/${editingId}`
-        : `${API}/students`
-
-      const res = await fetch(url, {
-        method: isEditing ? 'PUT' : 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
+      await api(editingId ? `/students/${editingId}` : '/students', {
+        method: editingId ? 'PUT' : 'POST',
         body: JSON.stringify(payload)
       })
-
-      if (!res.ok) {
-        const message = await res.text()
-        throw new Error(message || (isEditing
-          ? 'Failed to update student'
-          : 'Failed to add student'))
-      }
-
-      closeForm()
+      setShowForm(false)
       await loadStudents()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save student')
+      if (selected) setSelected(null)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save student')
     } finally {
       setLoading(false)
     }
   }
 
   async function deleteStudent(student: Student) {
-    const confirmed = window.confirm(
-      `Are you sure you want to delete ${student.name}? This action cannot be undone.`
-    )
-
-    if (!confirmed) return
-
-    setError('')
-
+    if (!window.confirm(`Delete ${student.name}? This cannot be undone.`)) return
     try {
-      setLoading(true)
-
-      const res = await fetch(`${API}/students/${student.id}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` }
-      })
-
-      if (!res.ok) {
-        const message = await res.text()
-        throw new Error(message || 'Failed to delete student')
-      }
-
-      setFollowups(prev => {
-        const updated = { ...prev }
-        delete updated[student.id]
-        return updated
-      })
-
+      await api(`/students/${student.id}`, { method: 'DELETE' })
       setSelected(null)
       await loadStudents()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete student')
-    } finally {
-      setLoading(false)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not delete student')
     }
   }
 
-  function isAtRisk(student: Student) {
-    const risk = student.risk_level?.toLowerCase()
-    return risk === 'high' || risk === 'medium'
-  }
-
-  const high = students.filter(s => s.risk_level?.toLowerCase() === 'high')
-  const medium = students.filter(s => s.risk_level?.toLowerCase() === 'medium')
-
-  const pending = students.filter(s => {
-    const f = followups[s.id]
-    return isAtRisk(s) && (!f || !f.contacted)
-  })
-
-  const overdue = pending.filter(s =>
-    followups[s.id]?.due && followups[s.id].due < today()
-  )
-
-  const dueToday = pending.filter(s =>
-    followups[s.id]?.due === today()
-  )
-
-  const filteredStudents = students.filter(s => {
-    const matchesSearch =
-      s.name.toLowerCase().includes(search.toLowerCase()) ||
-      (s.grade || '').toLowerCase().includes(search.toLowerCase())
-
-    const risk = s.risk_level?.toLowerCase()
-    const matchesFilter =
-      filter === 'All' ||
-      risk === filter.toLowerCase() ||
-      (filter === 'At risk' && isAtRisk(s))
-
-    return matchesSearch && matchesFilter
-  })
-
-  const present = Number(form.present_days)
-  const working = Number(form.working_days)
-
-  const attendancePreview =
-    form.present_days !== '' &&
-    form.working_days !== '' &&
-    working > 0 &&
-    present >= 0 &&
-    present <= working
-      ? Number(((present / working) * 100).toFixed(2))
-      : null
-
-  function exportCSV() {
-    if (students.length === 0) {
-      setError('There are no student records to export.')
+  async function addAttendance() {
+    if (!selected) return
+    const date = window.prompt('Attendance date (YYYY-MM-DD):', new Date().toISOString().slice(0, 10))
+    if (!date) return
+    const status = window.prompt('Enter Present or Absent:', 'Present')
+    if (!status) return
+    if (!['Present', 'Absent'].includes(status)) {
+      setError('Enter Present or Absent.')
       return
     }
+    const note = window.prompt('Optional attendance note:') || ''
 
+    try {
+      await api(`/students/${selected.id}/attendance`, {
+        method: 'POST',
+        body: JSON.stringify({ attendance_date: date, status, note })
+      })
+      await loadStudentFeatures(selected)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save attendance')
+    }
+  }
+
+  async function addFollowup() {
+    if (!selected) return
+    const note = window.prompt('Parent follow-up note:')
+    if (!note) return
+    const due_date = window.prompt('Due date (YYYY-MM-DD), or leave blank:') || null
+    try {
+      await api(`/students/${selected.id}/followups`, {
+        method: 'POST',
+        body: JSON.stringify({ note, due_date, status: 'Pending' })
+      })
+      await loadStudentFeatures(selected)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save follow-up')
+    }
+  }
+
+  async function completeFollowup(item: FollowUp) {
+    if (!selected) return
+    try {
+      await api(`/students/${selected.id}/followups/${item.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          note: item.note,
+          due_date: item.due_date || null,
+          contact_date: new Date().toISOString().slice(0, 10),
+          status: 'Completed'
+        })
+      })
+      await loadStudentFeatures(selected)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not update follow-up')
+    }
+  }
+
+  async function addMark() {
+    if (!selected) return
+    const assessment_name = window.prompt('Assessment name:')
+    if (!assessment_name) return
+    const value = window.prompt('Marks percentage (0–100):')
+    if (value === null) return
+    const score = Number(value)
+    if (!Number.isFinite(score) || score < 0 || score > 100) {
+      setError('Marks must be between 0 and 100.')
+      return
+    }
+    const assessment_date = window.prompt('Assessment date (YYYY-MM-DD):', new Date().toISOString().slice(0, 10))
+    if (!assessment_date) return
+    try {
+      await api(`/students/${selected.id}/marks`, {
+        method: 'POST',
+        body: JSON.stringify({ assessment_name, marks: score, assessment_date })
+      })
+      await loadStudents()
+      await loadStudentFeatures({ ...selected, marks: score })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save marks')
+    }
+  }
+
+  async function addNote() {
+    if (!selected) return
+    const note = window.prompt('Enter teacher observation:')
+    if (!note) return
+    try {
+      await api(`/students/${selected.id}/notes`, {
+        method: 'POST',
+        body: JSON.stringify({ note })
+      })
+      await loadStudentFeatures(selected)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save note')
+    }
+  }
+
+  async function addIntervention() {
+    if (!selected) return
+    const action = window.prompt('Describe the support action:')
+    if (!action) return
+    const assigned_teacher = window.prompt('Assigned teacher name:') || ''
+    const target_date = window.prompt('Target date (YYYY-MM-DD), or leave blank:') || null
+    try {
+      await api(`/students/${selected.id}/interventions`, {
+        method: 'POST',
+        body: JSON.stringify({
+          action, assigned_teacher, target_date,
+          status: 'Planned', progress_note: ''
+        })
+      })
+      await loadStudentFeatures(selected)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save intervention')
+    }
+  }
+
+  async function updateIntervention(item: Intervention) {
+    if (!selected) return
+    const status = window.prompt(
+      'Enter Planned, In Progress, or Completed:',
+      item.status
+    )
+    if (!status) return
+    if (!['Planned', 'In Progress', 'Completed'].includes(status)) {
+      setError('Invalid intervention status.')
+      return
+    }
+    const progress_note = window.prompt('Progress note:', item.progress_note || '') || ''
+    try {
+      await api(`/students/${selected.id}/interventions/${item.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          action: item.action,
+          assigned_teacher: item.assigned_teacher || '',
+          target_date: item.target_date || null,
+          status,
+          progress_note
+        })
+      })
+      await loadStudentFeatures(selected)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not update intervention')
+    }
+  }
+
+  function exportCSV() {
     const headers = [
-      'ID', 'Name', 'Age', 'Grade', 'Parent Phone',
-      'Present Days', 'Working Days', 'Attendance',
-      'Marks', 'Family Income', 'Risk Level'
+      'ID', 'Name', 'Grade', 'Attendance', 'Marks',
+      'Family Income', 'Risk', 'Status'
     ]
-
     const rows = students.map(s => [
-      s.id,
-      s.name,
-      s.age ?? '',
-      s.grade ?? '',
-      s.parent_phone ?? '',
-      s.present_days ?? '',
-      s.working_days ?? '',
-      s.attendance,
-      s.marks,
-      s.family_income,
-      s.risk_level
+      s.id, s.name, s.grade || '', s.attendance, s.marks,
+      s.family_income, s.risk_level, s.status
     ])
-
-    const escapeCSV = (value: string | number) =>
-      `"${String(value).replace(/"/g, '""')}"`
-
     const csv = [headers, ...rows]
-      .map(row => row.map(escapeCSV).join(','))
+      .map(row => row.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))
       .join('\n')
-
-    const blob = new Blob(['\uFEFF' + csv], {
-      type: 'text/csv;charset=utf-8;'
-    })
-
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'schooltrack-students.csv'
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
+    const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'schooltrack-students.csv'
+    a.click()
     URL.revokeObjectURL(url)
   }
 
-  const styles = {
-    page: {
-      minHeight: '100vh',
-      background: '#f4f7fb',
-      color: '#172033',
-      fontFamily: 'Arial, sans-serif',
-      padding: '24px',
-      boxSizing: 'border-box' as const
-    },
-    card: {
-      background: 'white',
-      borderRadius: '14px',
-      padding: '20px',
-      border: '1px solid #e5eaf1',
-      marginBottom: '16px'
-    },
-    button: {
-      background: '#2563eb',
-      color: 'white',
-      border: 'none',
-      padding: '10px 16px',
-      borderRadius: '8px',
-      cursor: 'pointer',
-      fontWeight: 600
-    },
-    input: {
-      width: '100%',
-      padding: '11px',
-      border: '1px solid #d6deea',
-      borderRadius: '8px',
-      boxSizing: 'border-box' as const,
-      marginTop: '6px',
-      marginBottom: '14px'
-    },
-    muted: { color: '#64748b', fontSize: '13px' }
+  function printReport() {
+    window.print()
   }
+
+  const high = students.filter(s => s.risk_level === 'High')
+const medium = students.filter(s => s.risk_level === 'Medium')
+const low = students.filter(s => s.risk_level === 'Low')
+const lowAttendance = students.filter(s => s.attendance < 75)
+  const filtered = students.filter(s => {
+    const matches = s.name.toLowerCase().includes(search.toLowerCase()) ||
+      (s.grade || '').toLowerCase().includes(search.toLowerCase())
+    return matches && (
+      filter === 'All' || s.risk_level === filter ||
+      s.status === filter || (filter === 'At risk' && ['High', 'Medium'].includes(s.risk_level))
+    )
+  })
+
+  const attendancePreview = Number(form.working_days) > 0
+    ? (Number(form.present_days) / Number(form.working_days)) * 100
+    : null
 
   if (!token) {
     return (
-      <div style={{
-        ...styles.page,
-        display: 'flex',
-        justifyContent: 'center',
-        alignItems: 'center'
-      }}>
-        <div style={{ ...styles.card, width: '100%', maxWidth: '420px' }}>
-          <div style={{ textAlign: 'center', marginBottom: '24px' }}>
-            <GraduationCap size={42} color="#2563eb" />
+      <div style={{ minHeight: '100vh', background: '#f4f7fb', display: 'grid', placeItems: 'center', padding: 20 }}>
+        <form onSubmit={login} style={{ ...cardStyle, width: '100%', maxWidth: 400, background: 'white', color: '#172033' }}>
+          <div style={{ textAlign: 'center' }}>
+            <GraduationCap size={45} color={blue} />
             <h1>SchoolTrack</h1>
-            <p style={styles.muted}>Student support system</p>
+            <p style={{ color: '#64748b' }}>Student support system</p>
           </div>
-
-          <form onSubmit={login}>
-            <label>Username</label>
-            <input
-              style={styles.input}
-              value={username}
-              onChange={e => setUsername(e.target.value)}
-              required
-            />
-
-            <label>Password</label>
-            <input
-              style={styles.input}
-              type="password"
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              required
-            />
-
-            {error && <p style={{ color: '#dc2626' }}>{error}</p>}
-
-            <button
-              type="submit"
-              style={{ ...styles.button, width: '100%' }}
-              disabled={loading}
-            >
-              {loading ? 'Logging in...' : 'Login'}
-            </button>
-          </form>
-        </div>
+          <label>Username</label>
+          <input style={inputStyle} value={username} onChange={e => setUsername(e.target.value)} required />
+          <label>Password</label>
+          <input style={inputStyle} type="password" value={password} onChange={e => setPassword(e.target.value)} required />
+          {error && <p style={{ color: 'red' }}>{error}</p>}
+          <button style={{ ...buttonStyle(), width: '100%' }} disabled={loading}>
+            {loading ? 'Logging in...' : 'Login'}
+          </button>
+        </form>
       </div>
     )
   }
 
   return (
-    <div style={styles.page}>
-      <header style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        flexWrap: 'wrap',
-        gap: '12px',
-        marginBottom: '24px'
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <GraduationCap color="#2563eb" size={36} />
+    <div style={{ minHeight: '100vh', background: bg, color: text, padding: 22, fontFamily: 'Arial, sans-serif' }}>
+      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 20 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <GraduationCap color={blue} size={38} />
           <div>
             <h1 style={{ margin: 0 }}>SchoolTrack</h1>
-            <p style={{ ...styles.muted, margin: '4px 0' }}>Teacher workspace</p>
+            <small style={{ color: muted }}>Teacher workspace</small>
           </div>
         </div>
-
-        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-          <button
-            style={styles.button}
-            onClick={loadStudents}
-            disabled={loading}
-          >
-            <RefreshCw size={16} /> Refresh
-          </button>
-
-          <button style={styles.button} onClick={openAddForm}>
-            <Plus size={16} /> Add student
-          </button>
-
-          <button
-            style={styles.button}
-            onClick={exportCSV}
-          >
-            <Download size={16} /> Export CSV
-          </button>
-
-          <button
-            style={{ ...styles.button, background: '#64748b' }}
-            onClick={logout}
-          >
-            <LogOut size={16} /> Logout
-          </button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button style={buttonStyle()} onClick={loadStudents}><RefreshCw size={15} /> Refresh</button>
+          <button style={buttonStyle()} onClick={openAdd}><Plus size={15} /> Add student</button>
+          <button style={buttonStyle('#0f766e')} onClick={exportCSV}><Download size={15} /> Export CSV</button>
+          <button style={buttonStyle('#475569')} onClick={printReport}><Printer size={15} /> Print</button>
+          <button style={buttonStyle('#475569')} onClick={() => setDark(!dark)}>{dark ? <Sun size={15} /> : <Moon size={15} />}</button>
+          <button style={buttonStyle('#64748b')} onClick={logout}><LogOut size={15} /> Logout</button>
         </div>
       </header>
 
-      <div style={{
-        ...styles.card,
-        background: '#eff6ff',
-        borderColor: '#bfdbfe'
-      }}>
-        <h2 style={{ marginTop: 0 }}>
-          <LayoutDashboard size={20} /> Student support dashboard
-        </h2>
-        <p style={{ marginBottom: 0 }}>
-          Identify concerns and plan timely student and parent follow-ups.
-        </p>
-        <p style={{ marginBottom: 0, color: '#1d4ed8', fontSize: '13px' }}>
-          Early support matters — Use alerts to start supportive conversations,
-          not to label students.
-        </p>
-      </div>
+      <nav style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 18 }}>
+        {['Overview', 'Grade analysis', 'Alerts', 'Profile'].map(tab => (
+          <button key={tab} style={buttonStyle(activeTab === tab ? blue : '#64748b')} onClick={() => setActiveTab(tab)}>
+            {tab}
+          </button>
+        ))}
+      </nav>
 
       {error && (
-        <div style={{
-          ...styles.card,
-          background: '#fef2f2',
-          color: '#b91c1c'
-        }}>
+        <div style={{ ...cardStyle, color: '#dc2626', borderColor: '#fca5a5' }}>
           {error}
-          <button
-            onClick={() => setError('')}
-            style={{ float: 'right', border: 'none', background: 'transparent', cursor: 'pointer' }}
-            aria-label="Close error"
-          >
-            <X size={16} />
-          </button>
+          <button onClick={() => setError('')} style={{ float: 'right' }}><X size={16} /></button>
         </div>
       )}
 
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))',
-        gap: '16px'
-      }}>
-        <Stat icon={<Users />} label="Total students" value={students.length} />
-        <Stat icon={<AlertTriangle />} label="High risk" value={high.length} color="#dc2626" />
-        <Stat icon={<TrendingDown />} label="Medium risk" value={medium.length} color="#d97706" />
-        <Stat icon={<Bell />} label="Follow-ups pending" value={pending.length} color="#2563eb" />
-      </div>
+      {activeTab === 'Overview' && (
+        <>
+          <div style={{ ...cardStyle, background: dark ? '#172554' : '#eff6ff', borderColor: '#bfdbfe' }}>
+            <h2><ClipboardList size={20} /> Student support dashboard</h2>
+            <p>Early support matters — Use alerts to start supportive conversations, not to label students.</p>
+            <small>Risk levels are prototype indicators, not validated predictions.</small>
+          </div>
 
-      <div style={styles.card}>
-        <h2><Bell size={20} /> Parent contact reminders</h2>
-        <p style={styles.muted}>
-          Students with risk concerns and an unfinished follow-up.
-        </p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 14 }}>
+            <Stat label="Total students" value={students.length} color={blue} />
+            <Stat label="High risk" value={high.length} color="#dc2626" />
+            <Stat label="Medium risk" value={medium.length} color="#d97706" />
+            <Stat label="Low attendance" value={lowAttendance.length} color="#7c3aed" />
+            <Stat label="Active students" value={students.filter(s => s.status === 'Active').length} color="#0f766e" />
+          </div>
 
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))',
-          gap: '12px'
-        }}>
-          <Stat label="Overdue" value={overdue.length} color="#dc2626" />
-          <Stat label="Due today" value={dueToday.length} color="#d97706" />
-          <Stat label="Pending" value={pending.length} color="#2563eb" />
-        </div>
+          <section style={cardStyle}>
+            <h2><TrendingUp size={20} /> Risk distribution</h2>
+            <Bar label="High risk" value={high.length} total={students.length} color="#dc2626" />
+            <Bar label="Medium risk" value={medium.length} total={students.length} color="#d97706" />
+            <Bar label="Low risk" value={low.length} total={students.length} color="#16a34a" />
+          </section>
 
-        <p style={styles.muted}>
-          Reminder dates are dashboard suggestions, not push notifications.
-        </p>
+          <section style={cardStyle}>
+            <h2><AlertTriangle size={20} /> Students needing attention</h2>
+            {students.filter(s => s.risk_level === 'High' || s.attendance < 75).length === 0
+              ? <p>No immediate alerts.</p>
+              : students.filter(s => s.risk_level === 'High' || s.attendance < 75).map(s => (
+                <div key={s.id} style={{ padding: 12, borderBottom: `1px solid ${border}` }}>
+                  <strong>{s.name}</strong> — {s.grade || 'Grade not specified'}
+                  <p style={{ color: muted, margin: '5px 0' }}>
+                    {s.risk_level} risk · Attendance {s.attendance}%
+                  </p>
+                  <button style={buttonStyle()} onClick={() => loadStudentFeatures(s)}>View support record</button>
+                </div>
+              ))}
+          </section>
 
-        {pending.length === 0 ? (
-          <p>No pending parent follow-ups.</p>
-        ) : pending.map(s => (
-          <div key={s.id} style={{
-            border: '1px solid #e5eaf1',
-            borderRadius: '10px',
-            padding: '14px',
-            marginTop: '12px'
-          }}>
-            <div style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: '8px'
-            }}>
-              <strong>{s.name}</strong>
-              <RiskBadge risk={s.risk_level} />
+          <section style={cardStyle}>
+            <h2><Users size={20} /> Student records</h2>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <input style={{ ...inputStyle, flex: 1, minWidth: 180 }} placeholder="Search name or grade" value={search} onChange={e => setSearch(e.target.value)} />
+              <select style={{ ...inputStyle, width: 170 }} value={filter} onChange={e => setFilter(e.target.value)}>
+                {['All', 'High', 'Medium', 'Low', 'At risk', 'Active', 'Transferred', 'Dropped Out'].map(x => <option key={x}>{x}</option>)}
+              </select>
             </div>
-
-            <p style={styles.muted}>
-              Grade: {s.grade || 'Not specified'} · Attendance: {s.attendance}%
-            </p>
-
-            <label>Follow-up date</label>
-            <input
-              type="date"
-              style={styles.input}
-              value={followups[s.id]?.due || ''}
-              onChange={e => saveFollowup(s.id, { due: e.target.value })}
-            />
-
-            <label>Follow-up note</label>
-            <input
-              style={styles.input}
-              placeholder="Enter parent contact notes"
-              value={followups[s.id]?.note || ''}
-              onChange={e => saveFollowup(s.id, { note: e.target.value })}
-            />
-
-            <button
-              style={{
-                ...styles.button,
-                background: followups[s.id]?.contacted ? '#16a34a' : '#64748b'
-              }}
-              onClick={() => saveFollowup(s.id, {
-                contacted: !followups[s.id]?.contacted
-              })}
-            >
-              <CheckCircle2 size={16} />
-              {followups[s.id]?.contacted
-                ? 'Contact completed'
-                : 'Mark contact completed'}
-            </button>
-          </div>
-        ))}
-      </div>
-
-      <div style={styles.card}>
-        <h2><ClipboardList size={20} /> Student records</h2>
-
-        <div style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: '12px',
-          marginBottom: '16px'
-        }}>
-          <input
-            style={{
-              ...styles.input,
-              flex: 1,
-              minWidth: '180px',
-              marginBottom: 0
-            }}
-            placeholder="Search student or grade..."
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
-
-          <select
-            style={{
-              ...styles.input,
-              width: '160px',
-              marginBottom: 0
-            }}
-            value={filter}
-            onChange={e => setFilter(e.target.value)}
-          >
-            <option>All</option>
-            <option>High</option>
-            <option>Medium</option>
-            <option>Low</option>
-            <option>At risk</option>
-          </select>
-        </div>
-
-        {filteredStudents.length === 0 ? (
-          <p>No students found.</p>
-        ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{
-              width: '100%',
-              borderCollapse: 'collapse',
-              minWidth: '700px'
-            }}>
-              <thead>
-                <tr>
-                  {['Name', 'Grade', 'Attendance', 'Marks', 'Income', 'Risk'].map(h => (
-                    <th key={h} style={{
-                      textAlign: 'left',
-                      padding: '12px',
-                      borderBottom: '1px solid #e5eaf1'
-                    }}>{h}</th>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 680 }}>
+                <thead><tr>{['Name', 'Grade', 'Attendance', 'Marks', 'Risk', 'Status', 'Open'].map(x => <th key={x} style={{ textAlign: 'left', padding: 10, borderBottom: `1px solid ${border}` }}>{x}</th>)}</tr></thead>
+                <tbody>
+                  {filtered.map(s => (
+                    <tr key={s.id}>
+                      <td style={{ padding: 10, borderBottom: `1px solid ${border}` }}>{s.name}</td>
+                      <td style={{ padding: 10, borderBottom: `1px solid ${border}` }}>{s.grade || '-'}</td>
+                      <td style={{ padding: 10, borderBottom: `1px solid ${border}` }}>{s.attendance}%</td>
+                      <td style={{ padding: 10, borderBottom: `1px solid ${border}` }}>{s.marks}%</td>
+                      <td style={{ padding: 10, borderBottom: `1px solid ${border}` }}><Risk risk={s.risk_level} /></td>
+                      <td style={{ padding: 10, borderBottom: `1px solid ${border}` }}>{s.status}</td>
+                      <td style={{ padding: 10, borderBottom: `1px solid ${border}` }}>
+                        <button style={buttonStyle()} onClick={() => loadStudentFeatures(s)}>View</button>
+                      </td>
+                    </tr>
                   ))}
-                </tr>
-              </thead>
-              <tbody>
-                {filteredStudents.map(s => (
-                  <tr
-                    key={s.id}
-                    onClick={() => setSelected(s)}
-                    style={{ cursor: 'pointer' }}
-                  >
-                    <td style={{ padding: '12px', borderBottom: '1px solid #eee' }}>{s.name}</td>
-                    <td style={{ padding: '12px', borderBottom: '1px solid #eee' }}>{s.grade || '-'}</td>
-                    <td style={{
-                      padding: '12px',
-                      borderBottom: '1px solid #eee',
-                      color: s.attendance < 75 ? '#dc2626' : '#16a34a',
-                      fontWeight: 600
-                    }}>{s.attendance}%</td>
-                    <td style={{ padding: '12px', borderBottom: '1px solid #eee' }}>{s.marks}%</td>
-                    <td style={{ padding: '12px', borderBottom: '1px solid #eee' }}>₹{s.family_income}</td>
-                    <td style={{ padding: '12px', borderBottom: '1px solid #eee' }}>
-                      <RiskBadge risk={s.risk_level} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+                </tbody>
+              </table>
+              {filtered.length === 0 && <p>No students found.</p>}
+            </div>
+          </section>
+        </>
+      )}
+
+      {activeTab === 'Grade analysis' && (
+        <section style={cardStyle}>
+          <h2><GraduationCap size={20} /> Grade-wise analysis</h2>
+          {grades.length === 0 && <p>No grade information available yet.</p>}
+          {grades.map((g: any) => (
+            <div key={g.grade} style={{ borderBottom: `1px solid ${border}`, padding: 12 }}>
+              <h3>{g.grade}</h3>
+              <p>Total students: {g.total_students}</p>
+              <p>Average attendance: {g.average_attendance}%</p>
+              <p>High risk: {g.high_risk} · Medium risk: {g.medium_risk} · Low risk: {g.low_risk}</p>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {activeTab === 'Alerts' && (
+        <section style={cardStyle}>
+          <h2><AlertTriangle size={20} /> Risk and attendance alerts</h2>
+          {students.filter(s => s.risk_level !== 'Low' || s.attendance < 75).map(s => (
+            <div key={s.id} style={{ padding: 12, borderBottom: `1px solid ${border}` }}>
+              <strong>{s.name}</strong>
+              <p style={{ color: muted }}>Grade {s.grade || '-'} · {s.risk_level} risk · Attendance {s.attendance}%</p>
+              <button style={buttonStyle()} onClick={() => loadStudentFeatures(s)}>Open student support record</button>
+            </div>
+          ))}
+          {students.every(s => s.risk_level === 'Low' && s.attendance >= 75) && <p>No current alerts.</p>}
+        </section>
+      )}
+
+      {activeTab === 'Profile' && selected && (
+        <>
+          <section style={cardStyle}>
+            <button style={buttonStyle('#64748b')} onClick={() => { setSelected(null); setActiveTab('Overview') }}>← Back to dashboard</button>
+            <h2>{selected.name}</h2>
+            <p>Grade: {selected.grade || '-'} · Age: {selected.age || '-'}</p>
+            <p>Parent phone: {selected.parent_phone || 'Not provided'}</p>
+            <p>Attendance: {selected.attendance}% · Marks: {selected.marks}%</p>
+            <p>Risk: <Risk risk={selected.risk_level} /> · Status: {selected.status}</p>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button style={buttonStyle()} onClick={() => openEdit(selected)}><Pencil size={15} /> Edit</button>
+              <button style={buttonStyle('#dc2626')} onClick={() => deleteStudent(selected)}><Trash2 size={15} /> Delete</button>
+              <button style={buttonStyle('#475569')} onClick={printReport}><Printer size={15} /> Print profile</button>
+            </div>
+          </section>
+
+          <section style={cardStyle}>
+            <h3><CalendarCheck size={19} /> Daily attendance calendar</h3>
+            <button style={buttonStyle()} onClick={addAttendance}><Plus size={15} /> Record attendance</button>
+            {attendance.map(a => (
+              <p key={a.id} style={{ borderBottom: `1px solid ${border}`, padding: 8 }}>
+                {a.attendance_date} — <strong>{a.status}</strong> {a.note || ''}
+              </p>
+            ))}
+            {attendance.length === 0 && <p>No daily attendance records yet.</p>}
+          </section>
+
+          <section style={cardStyle}>
+            <h3><TrendingUp size={19} /> Monthly attendance trends</h3>
+            {monthly.map(m => (
+              <div key={m.month} style={{ marginBottom: 12 }}>
+                <Bar label={`${m.month} (${m.present}/${m.total} days)`} value={m.attendance_percentage} total={100} color="#0f766e" suffix="%" />
+              </div>
+            ))}
+            {monthly.length === 0 && <p>No monthly trend data yet. Add daily attendance records first.</p>}
+          </section>
+
+          <section style={cardStyle}>
+            <h3><ClipboardList size={19} /> Student progress and marks history</h3>
+            <button style={buttonStyle()} onClick={addMark}><Plus size={15} /> Add assessment</button>
+            {marks.map(m => <p key={m.id} style={{ borderBottom: `1px solid ${border}`, padding: 8 }}>{m.assessment_date} — {m.assessment_name}: <strong>{m.marks}%</strong></p>)}
+            {marks.length === 0 && <p>No assessment records yet.</p>}
+          </section>
+
+          <section style={cardStyle}>
+            <h3><MessageSquare size={19} /> Teacher notes</h3>
+            <button style={buttonStyle()} onClick={addNote}><Plus size={15} /> Add note</button>
+            {notes.map(n => <p key={n.id} style={{ borderBottom: `1px solid ${border}`, padding: 8 }}>{n.note}<br /><small style={{ color: muted }}>{n.created_at || ''} {n.created_by ? `· ${n.created_by}` : ''}</small></p>)}
+            {notes.length === 0 && <p>No teacher notes yet.</p>}
+          </section>
+
+          <section style={cardStyle}>
+            <h3><HeartHandshake size={19} /> Intervention plans</h3>
+            <button style={buttonStyle()} onClick={addIntervention}><Plus size={15} /> Create support plan</button>
+            {interventions.map(i => (
+              <div key={i.id} style={{ borderBottom: `1px solid ${border}`, padding: 10 }}>
+                <strong>{i.action}</strong>
+                <p>Assigned: {i.assigned_teacher || '-'} · Target: {i.target_date || '-'}</p>
+                <p>Status: {i.status} · {i.progress_note || ''}</p>
+                <button style={buttonStyle('#64748b')} onClick={() => updateIntervention(i)}>Update progress</button>
+              </div>
+            ))}
+            {interventions.length === 0 && <p>No intervention plans yet.</p>}
+          </section>
+
+          <section style={cardStyle}>
+            <h3><CheckCircle2 size={19} /> Parent follow-up history</h3>
+            <button style={buttonStyle()} onClick={addFollowup}><Plus size={15} /> Add follow-up</button>
+            {followups.map(f => (
+              <div key={f.id} style={{ borderBottom: `1px solid ${border}`, padding: 10 }}>
+                <p>{f.note}</p>
+                <p>Due: {f.due_date || '-'} · Contacted: {f.contact_date || '-'} · {f.status}</p>
+                {f.status !== 'Completed' && <button style={buttonStyle('#0f766e')} onClick={() => completeFollowup(f)}>Mark completed</button>}
+              </div>
+            ))}
+            {followups.length === 0 && <p>No follow-up history yet.</p>}
+          </section>
+
+          <section style={cardStyle}>
+            <h3><History size={19} /> Student profile history</h3>
+            {history.map(h => <p key={h.id} style={{ borderBottom: `1px solid ${border}`, padding: 8 }}>{h.description}<br /><small style={{ color: muted }}>{h.changed_at || ''} {h.changed_by ? `· ${h.changed_by}` : ''}</small></p>)}
+            {history.length === 0 && <p>No profile history yet.</p>}
+          </section>
+        </>
+      )}
+
+      {activeTab === 'Profile' && !selected && (
+        <section style={cardStyle}>
+          <p>Select a student from the dashboard to view their profile and support history.</p>
+          <button style={buttonStyle()} onClick={() => setActiveTab('Overview')}>Back to dashboard</button>
+        </section>
+      )}
 
       {showForm && (
-        <div style={{
-          position: 'fixed',
-          inset: 0,
-          background: 'rgba(15,23,42,0.55)',
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'center',
-          padding: '16px',
-          zIndex: 100
-        }}>
-          <div style={{
-            background: 'white',
-            borderRadius: '16px',
-            padding: '24px',
-            width: '100%',
-            maxWidth: '520px',
-            maxHeight: '90vh',
-            overflowY: 'auto'
-          }}>
-            <div style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center'
-            }}>
-              <h2>{editingId !== null ? 'Edit student' : 'Add student'}</h2>
-              <button
-                type="button"
-                onClick={closeForm}
-                aria-label="Close form"
-              >
-                <X />
-              </button>
+        <div style={{ position: 'fixed', inset: 0, background: '#0009', display: 'grid', placeItems: 'center', padding: 15, zIndex: 20 }}>
+          <form onSubmit={saveStudent} style={{ background: card, color: text, padding: 22, borderRadius: 14, width: '100%', maxWidth: 520, maxHeight: '90vh', overflowY: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <h2>{editingId ? 'Edit student' : 'Add student'}</h2>
+              <button type="button" onClick={() => setShowForm(false)}><X /></button>
             </div>
-
-            <form onSubmit={saveStudent}>
-              <label>Student name *</label>
-              <input
-                style={styles.input}
-                value={form.name}
-                onChange={e => setForm({ ...form, name: e.target.value })}
-                required
-              />
-
-              <label>Age</label>
-              <input
-                style={styles.input}
-                type="number"
-                min="1"
-                value={form.age}
-                onChange={e => setForm({ ...form, age: e.target.value })}
-              />
-
-              <label>Grade / Class</label>
-              <input
-                style={styles.input}
-                value={form.grade}
-                onChange={e => setForm({ ...form, grade: e.target.value })}
-              />
-
-              <label>Parent mobile number</label>
-              <input
-                style={styles.input}
-                type="tel"
-                placeholder="+91XXXXXXXXXX"
-                value={form.parent_phone}
-                onChange={e => setForm({ ...form, parent_phone: e.target.value })}
-              />
-
-              <div style={{
-                background: '#eff6ff',
-                border: '1px solid #bfdbfe',
-                borderRadius: '12px',
-                padding: '16px',
-                marginBottom: '16px'
-              }}>
-                <h3 style={{ marginTop: 0 }}>Attendance calculation</h3>
-
-                <label>Days present *</label>
-                <input
-                  style={styles.input}
-                  type="number"
-                  min="0"
-                  step="1"
-                  value={form.present_days}
-                  onChange={e => setForm({ ...form, present_days: e.target.value })}
-                  required
-                />
-
-                <label>Total working days *</label>
-                <input
-                  style={styles.input}
-                  type="number"
-                  min="1"
-                  step="1"
-                  value={form.working_days}
-                  onChange={e => setForm({ ...form, working_days: e.target.value })}
-                  required
-                />
-
-                <div style={{
-                  padding: '14px',
-                  background: 'white',
-                  borderRadius: '10px',
-                  textAlign: 'center'
-                }}>
-                  <p style={{ margin: '0 0 5px', color: '#64748b' }}>
-                    Calculated attendance
-                  </p>
-
-                  <h2 style={{
-                    margin: 0,
-                    color: attendancePreview !== null && attendancePreview < 75
-                      ? '#dc2626' : '#16a34a'
-                  }}>
-                    {attendancePreview !== null
-                      ? `${attendancePreview}%`
-                      : '--'}
-                  </h2>
-
-                  {attendancePreview !== null && (
-                    <p style={{
-                      marginBottom: 0,
-                      color: attendancePreview < 75 ? '#dc2626' : '#16a34a'
-                    }}>
-                      {attendancePreview < 75
-                        ? '⚠ Below 75% — attention needed'
-                        : '✓ Attendance at or above 75%'}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <label>Marks percentage *</label>
-              <input
-                style={styles.input}
-                type="number"
-                min="0"
-                max="100"
-                value={form.marks}
-                onChange={e => setForm({ ...form, marks: e.target.value })}
-                required
-              />
-
-              <label>Family income (₹) *</label>
-              <input
-                style={styles.input}
-                type="number"
-                min="0"
-                value={form.family_income}
-                onChange={e => setForm({ ...form, family_income: e.target.value })}
-                required
-              />
-
-              <button
-                type="submit"
-                style={{ ...styles.button, width: '100%' }}
-                disabled={loading || attendancePreview === null}
-              >
-                {loading
-                  ? 'Saving...'
-                  : editingId !== null
-                    ? 'Update student'
-                    : 'Save student'}
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {selected && (
-        <div style={{
-          position: 'fixed',
-          inset: 0,
-          background: 'rgba(15,23,42,0.55)',
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'center',
-          padding: '16px',
-          zIndex: 100
-        }}>
-          <div style={{
-            background: 'white',
-            borderRadius: '16px',
-            padding: '24px',
-            width: '100%',
-            maxWidth: '450px',
-            maxHeight: '90vh',
-            overflowY: 'auto'
-          }}>
-            <button
-              style={{ float: 'right' }}
-              onClick={() => setSelected(null)}
-              aria-label="Close student details"
-            >
-              <X />
+            <label>Student name *</label>
+            <input style={inputStyle} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
+            <label>Age</label>
+            <input style={inputStyle} type="number" min="1" value={form.age} onChange={e => setForm({ ...form, age: e.target.value })} />
+            <label>Grade / Class</label>
+            <input style={inputStyle} value={form.grade} onChange={e => setForm({ ...form, grade: e.target.value })} />
+            <label>Parent mobile number</label>
+            <input style={inputStyle} value={form.parent_phone} onChange={e => setForm({ ...form, parent_phone: e.target.value })} />
+            <label>Days present *</label>
+            <input style={inputStyle} type="number" min="0" value={form.present_days} onChange={e => setForm({ ...form, present_days: e.target.value })} required />
+            <label>Total working days *</label>
+            <input style={inputStyle} type="number" min="1" value={form.working_days} onChange={e => setForm({ ...form, working_days: e.target.value })} required />
+            <p>Calculated attendance: <strong>{attendancePreview !== null && Number.isFinite(attendancePreview) ? `${attendancePreview.toFixed(2)}%` : '--'}</strong></p>
+            <label>Marks percentage *</label>
+            <input style={inputStyle} type="number" min="0" max="100" value={form.marks} onChange={e => setForm({ ...form, marks: e.target.value })} required />
+            <label>Family income (₹) *</label>
+            <input style={inputStyle} type="number" min="0" value={form.family_income} onChange={e => setForm({ ...form, family_income: e.target.value })} required />
+            <label>Student status</label>
+            <select style={inputStyle} value={form.status} onChange={e => setForm({ ...form, status: e.target.value })}>
+              <option>Active</option><option>Transferred</option><option>Dropped Out</option>
+            </select>
+            <button style={{ ...buttonStyle(), width: '100%' }} disabled={loading || attendancePreview === null || !Number.isFinite(attendancePreview)}>
+              {loading ? 'Saving...' : editingId ? 'Update student' : 'Save student'}
             </button>
-
-            <h2>{selected.name}</h2>
-            <p>Grade: {selected.grade || '-'}</p>
-            <p>Parent phone: {selected.parent_phone || 'Not provided'}</p>
-            <p>Age: {selected.age || '-'}</p>
-            <p>Days present: {selected.present_days ?? '-'}</p>
-            <p>Working days: {selected.working_days ?? '-'}</p>
-            <p>Attendance: {selected.attendance}%</p>
-            <p>Marks: {selected.marks}%</p>
-            <p>Family income: ₹{selected.family_income}</p>
-            <p>Risk level: <RiskBadge risk={selected.risk_level} /></p>
-
-            {selected.attendance < 75 && (
-              <p style={{ color: '#dc2626' }}>
-                <AlertTriangle size={16} /> Attendance is below 75%.
-              </p>
-            )}
-
-            <div style={{
-              display: 'flex',
-              gap: '10px',
-              flexWrap: 'wrap',
-              marginTop: '20px'
-            }}>
-              <button
-                style={styles.button}
-                onClick={() => openEditForm(selected)}
-                disabled={loading}
-              >
-                <Pencil size={16} /> Edit student
-              </button>
-
-              <button
-                style={{ ...styles.button, background: '#dc2626' }}
-                onClick={() => deleteStudent(selected)}
-                disabled={loading}
-              >
-                <Trash2 size={16} /> Delete student
-              </button>
-
-              <button
-                style={{ ...styles.button, background: '#64748b' }}
-                onClick={() => setSelected(null)}
-              >
-                Close
-              </button>
-            </div>
-          </div>
+          </form>
         </div>
       )}
 
-      <footer style={{
-        textAlign: 'center',
-        ...styles.muted,
-        padding: '16px'
-      }}>
+      <footer style={{ textAlign: 'center', color: muted, padding: 20 }}>
         SchoolTrack · Early support matters
       </footer>
     </div>
   )
 }
 
-function Stat({
-  icon, label, value, color = '#2563eb'
-}: {
-  icon?: ReactNode
-  label: string
-  value: number
-  color?: string
-}) {
+function Stat({ label, value, color }: { label: string; value: number; color: string }) {
   return (
-    <div style={{
-      background: 'white',
-      border: '1px solid #e5eaf1',
-      borderRadius: '14px',
-      padding: '20px'
-    }}>
-      <div style={{ color, marginBottom: '10px' }}>{icon}</div>
-      <p style={{ color: '#64748b', margin: '0 0 6px' }}>{label}</p>
-      <h2 style={{ fontSize: '28px', margin: 0, color }}>{value}</h2>
+    <div style={{ background: 'white', border: '1px solid #e5eaf1', borderRadius: 12, padding: 18, marginBottom: 14 }}>
+      <p style={{ color: '#64748b', margin: 0 }}>{label}</p>
+      <h2 style={{ color, fontSize: 28, margin: '8px 0 0' }}>{value}</h2>
     </div>
   )
 }
 
-function RiskBadge({ risk }: { risk: string }) {
-  const r = (risk || 'Low').toLowerCase()
-  const color = r === 'high'
-    ? '#dc2626'
-    : r === 'medium'
-      ? '#d97706'
-      : '#16a34a'
-
-  const background = r === 'high'
-    ? '#fee2e2'
-    : r === 'medium'
-      ? '#fef3c7'
-      : '#dcfce7'
-
+function Bar({ label, value, total, color, suffix = '' }: { label: string; value: number; total: number; color: string; suffix?: string }) {
+  const width = total > 0 ? Math.max(0, Math.min(100, value / total * 100)) : 0
   return (
-    <span style={{
-      display: 'inline-block',
-      background,
-      color,
-      padding: '5px 10px',
-      borderRadius: '20px',
-      fontWeight: 600,
-      fontSize: '12px'
-    }}>
-      {risk || 'Low'}
-    </span>
+    <div style={{ marginBottom: 12 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginBottom: 5 }}>
+        <span>{label}</span><strong>{value}{suffix}</strong>
+      </div>
+      <div style={{ height: 10, background: '#e5e7eb', borderRadius: 20, overflow: 'hidden' }}>
+        <div style={{ height: '100%', width: `${width}%`, background: color, borderRadius: 20 }} />
+      </div>
+    </div>
   )
+}
+
+function Risk({ risk }: { risk: string }) {
+  const color = risk === 'High' ? '#dc2626' : risk === 'Medium' ? '#d97706' : '#16a34a'
+  const bg = risk === 'High' ? '#fee2e2' : risk === 'Medium' ? '#fef3c7' : '#dcfce7'
+  return <span style={{ background: bg, color, padding: '5px 9px', borderRadius: 20, fontSize: 12, fontWeight: 700 }}>{risk}</span>
 }
 
 export default App
