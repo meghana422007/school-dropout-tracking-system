@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import {
   GraduationCap, Users, AlertTriangle, RefreshCw, Plus,
   LogOut, Download, Moon, Sun, Pencil, Trash2, Printer,
-  CalendarCheck, TrendingUp, ClipboardList, FileText,
+  CalendarCheck, TrendingUp, ClipboardList,
   MessageSquare, HeartHandshake, History, X, CheckCircle2
 } from 'lucide-react'
 
