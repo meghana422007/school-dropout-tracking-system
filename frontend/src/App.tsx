@@ -68,7 +68,7 @@ type HistoryItem = {
   changed_by?: string
 }
 
-const API = 'http://127.0.0.1:8000'
+const API_URL = "https://school-dropout-tracking-system.onrender.com";
 const TOKEN_KEY = 'schooltrack-token'
 
 function App() {
