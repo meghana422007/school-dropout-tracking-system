@@ -325,3 +325,60 @@ def get_student(
         )
 
     return student
+
+@app.put("/students/{student_id}", response_model=StudentResponse)
+def update_student(
+    student_id: int,
+    student: StudentCreate,
+    db: Session = Depends(get_db),
+    teacher: str = Depends(get_current_teacher)
+):
+    if student.working_days <= 0:
+        raise HTTPException(status_code=400, detail="Working days must be greater than zero")
+
+    if student.present_days < 0 or student.present_days > student.working_days:
+        raise HTTPException(status_code=400, detail="Invalid attendance days")
+
+    existing = db.query(models.Student).filter(
+        models.Student.id == student_id
+    ).first()
+
+    if existing is None:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    attendance = calculate_attendance(
+        student.working_days, student.present_days
+    )
+
+    risk = calculate_risk(
+        attendance, student.marks, student.family_income
+    )
+
+    for key, value in student.model_dump().items():
+        setattr(existing, key, value)
+
+    existing.attendance = attendance
+    existing.risk_level = risk
+
+    db.commit()
+    db.refresh(existing)
+
+    return existing
+
+@app.delete("/students/{student_id}")
+def delete_student(
+    student_id: int,
+    db: Session = Depends(get_db),
+    teacher: str = Depends(get_current_teacher)
+):
+    student = db.query(models.Student).filter(
+        models.Student.id == student_id
+    ).first()
+
+    if student is None:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    db.delete(student)
+    db.commit()
+
+    return {"message": "Student deleted successfully"}

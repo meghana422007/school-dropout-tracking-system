@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import {
   AlertTriangle, Bell, CheckCircle2, ClipboardList,
   GraduationCap, LayoutDashboard, Plus, RefreshCw,
-  TrendingDown, Users, X, LogOut
+  TrendingDown, Users, X, LogOut, Pencil, Trash2, Download
 } from 'lucide-react'
 
 type Student = {
@@ -12,6 +12,8 @@ type Student = {
   age?: number | null
   grade?: string | null
   parent_phone?: string | null
+  present_days?: number
+  working_days?: number
   attendance: number
   marks: number
   family_income: number
@@ -73,6 +75,7 @@ function App() {
   const [error, setError] = useState('')
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState<StudentForm>(emptyForm)
+  const [editingId, setEditingId] = useState<number | null>(null)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('All')
   const [selected, setSelected] = useState<Student | null>(null)
@@ -114,6 +117,8 @@ function App() {
   }
 
   async function loadStudents() {
+    if (!token) return
+
     setLoading(true)
     setError('')
 
@@ -122,10 +127,12 @@ function App() {
         headers: { Authorization: `Bearer ${token}` }
       })
 
-      if (!res.ok) {
-        if (res.status === 401) logout()
-        throw new Error('Unable to load students')
+      if (res.status === 401) {
+        logout()
+        throw new Error('Session expired. Please log in again.')
       }
+
+      if (!res.ok) throw new Error('Unable to load students')
 
       setStudents(await res.json())
     } catch (err) {
@@ -139,6 +146,7 @@ function App() {
     localStorage.removeItem('schooltrack-token')
     setToken('')
     setStudents([])
+    setSelected(null)
   }
 
   function saveFollowup(id: number, update: Partial<Followup>) {
@@ -153,34 +161,94 @@ function App() {
     }))
   }
 
-  async function addStudent(e: FormEvent) {
+  function openAddForm() {
+    setEditingId(null)
+    setForm(emptyForm)
+    setError('')
+    setShowForm(true)
+  }
+
+  function openEditForm(student: Student) {
+    setEditingId(student.id)
+    setForm({
+      name: student.name || '',
+      age: student.age != null ? String(student.age) : '',
+      grade: student.grade || '',
+      parent_phone: student.parent_phone || '',
+      present_days: String(student.present_days ?? ''),
+      working_days: String(student.working_days ?? ''),
+      marks: String(student.marks ?? ''),
+      family_income: String(student.family_income ?? '')
+    })
+    setSelected(null)
+    setError('')
+    setShowForm(true)
+  }
+
+  function closeForm() {
+    setShowForm(false)
+    setEditingId(null)
+    setForm(emptyForm)
+    setError('')
+  }
+
+  async function saveStudent(e: FormEvent) {
     e.preventDefault()
     setError('')
 
     const working = Number(form.working_days)
     const present = Number(form.present_days)
+    const marks = Number(form.marks)
+    const income = Number(form.family_income)
+    const age = form.age ? Number(form.age) : null
 
-    if (working <= 0 || present < 0 || present > working) {
-      setError('Please enter valid attendance days.')
+    if (!form.name.trim()) {
+      setError('Please enter the student name.')
+      return
+    }
+
+    if (!Number.isInteger(working) || working <= 0 ||
+        !Number.isInteger(present) || present < 0 || present > working) {
+      setError('Enter valid attendance days. Present days cannot exceed working days.')
+      return
+    }
+
+    if (form.age && (!Number.isInteger(age) || Number(age) <= 0)) {
+      setError('Please enter a valid age.')
+      return
+    }
+
+    if (!Number.isFinite(marks) || marks < 0 || marks > 100) {
+      setError('Marks must be between 0 and 100.')
+      return
+    }
+
+    if (!Number.isFinite(income) || income < 0) {
+      setError('Please enter a valid family income.')
       return
     }
 
     const payload = {
-      name: form.name,
-      age: form.age ? Number(form.age) : null,
-      grade: form.grade,
-      parent_phone: form.parent_phone,
+      name: form.name.trim(),
+      age,
+      grade: form.grade.trim(),
+      parent_phone: form.parent_phone.trim(),
       present_days: present,
       working_days: working,
-      marks: Number(form.marks),
-      family_income: Number(form.family_income)
+      marks,
+      family_income: income
     }
 
     try {
       setLoading(true)
 
-      const res = await fetch(`${API}/students`, {
-        method: 'POST',
+      const isEditing = editingId !== null
+      const url = isEditing
+        ? `${API}/students/${editingId}`
+        : `${API}/students`
+
+      const res = await fetch(url, {
+        method: isEditing ? 'PUT' : 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
@@ -190,17 +258,60 @@ function App() {
 
       if (!res.ok) {
         const message = await res.text()
-        throw new Error(message || 'Failed to add student')
+        throw new Error(message || (isEditing
+          ? 'Failed to update student'
+          : 'Failed to add student'))
       }
 
-      setForm(emptyForm)
-      setShowForm(false)
+      closeForm()
       await loadStudents()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not add student')
+      setError(err instanceof Error ? err.message : 'Could not save student')
     } finally {
       setLoading(false)
     }
+  }
+
+  async function deleteStudent(student: Student) {
+    const confirmed = window.confirm(
+      `Are you sure you want to delete ${student.name}? This action cannot be undone.`
+    )
+
+    if (!confirmed) return
+
+    setError('')
+
+    try {
+      setLoading(true)
+
+      const res = await fetch(`${API}/students/${student.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      })
+
+      if (!res.ok) {
+        const message = await res.text()
+        throw new Error(message || 'Failed to delete student')
+      }
+
+      setFollowups(prev => {
+        const updated = { ...prev }
+        delete updated[student.id]
+        return updated
+      })
+
+      setSelected(null)
+      await loadStudents()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete student')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  function isAtRisk(student: Student) {
+    const risk = student.risk_level?.toLowerCase()
+    return risk === 'high' || risk === 'medium'
   }
 
   const high = students.filter(s => s.risk_level?.toLowerCase() === 'high')
@@ -210,12 +321,6 @@ function App() {
     const f = followups[s.id]
     return isAtRisk(s) && (!f || !f.contacted)
   })
-
-  function isAtRisk(s: Student) {
-    return s.attendance < 75 || s.marks < 40 ||
-      s.risk_level?.toLowerCase() === 'high' ||
-      s.risk_level?.toLowerCase() === 'medium'
-  }
 
   const overdue = pending.filter(s =>
     followups[s.id]?.due && followups[s.id].due < today()
@@ -230,9 +335,11 @@ function App() {
       s.name.toLowerCase().includes(search.toLowerCase()) ||
       (s.grade || '').toLowerCase().includes(search.toLowerCase())
 
+    const risk = s.risk_level?.toLowerCase()
     const matchesFilter =
       filter === 'All' ||
-      s.risk_level?.toLowerCase() === filter.toLowerCase()
+      risk === filter.toLowerCase() ||
+      (filter === 'At risk' && isAtRisk(s))
 
     return matchesSearch && matchesFilter
   })
@@ -241,9 +348,60 @@ function App() {
   const working = Number(form.working_days)
 
   const attendancePreview =
-    working > 0 && present >= 0 && present <= working
+    form.present_days !== '' &&
+    form.working_days !== '' &&
+    working > 0 &&
+    present >= 0 &&
+    present <= working
       ? Number(((present / working) * 100).toFixed(2))
       : null
+
+  function exportCSV() {
+    if (students.length === 0) {
+      setError('There are no student records to export.')
+      return
+    }
+
+    const headers = [
+      'ID', 'Name', 'Age', 'Grade', 'Parent Phone',
+      'Present Days', 'Working Days', 'Attendance',
+      'Marks', 'Family Income', 'Risk Level'
+    ]
+
+    const rows = students.map(s => [
+      s.id,
+      s.name,
+      s.age ?? '',
+      s.grade ?? '',
+      s.parent_phone ?? '',
+      s.present_days ?? '',
+      s.working_days ?? '',
+      s.attendance,
+      s.marks,
+      s.family_income,
+      s.risk_level
+    ])
+
+    const escapeCSV = (value: string | number) =>
+      `"${String(value).replace(/"/g, '""')}"`
+
+    const csv = [headers, ...rows]
+      .map(row => row.map(escapeCSV).join(','))
+      .join('\n')
+
+    const blob = new Blob(['\uFEFF' + csv], {
+      type: 'text/csv;charset=utf-8;'
+    })
+
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'schooltrack-students.csv'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+  }
 
   const styles = {
     page: {
@@ -317,7 +475,11 @@ function App() {
 
             {error && <p style={{ color: '#dc2626' }}>{error}</p>}
 
-            <button style={{ ...styles.button, width: '100%' }} disabled={loading}>
+            <button
+              type="submit"
+              style={{ ...styles.button, width: '100%' }}
+              disabled={loading}
+            >
               {loading ? 'Logging in...' : 'Login'}
             </button>
           </form>
@@ -345,12 +507,25 @@ function App() {
         </div>
 
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-          <button style={styles.button} onClick={loadStudents}>
+          <button
+            style={styles.button}
+            onClick={loadStudents}
+            disabled={loading}
+          >
             <RefreshCw size={16} /> Refresh
           </button>
-          <button style={styles.button} onClick={() => setShowForm(true)}>
+
+          <button style={styles.button} onClick={openAddForm}>
             <Plus size={16} /> Add student
           </button>
+
+          <button
+            style={styles.button}
+            onClick={exportCSV}
+          >
+            <Download size={16} /> Export CSV
+          </button>
+
           <button
             style={{ ...styles.button, background: '#64748b' }}
             onClick={logout}
@@ -371,6 +546,10 @@ function App() {
         <p style={{ marginBottom: 0 }}>
           Identify concerns and plan timely student and parent follow-ups.
         </p>
+        <p style={{ marginBottom: 0, color: '#1d4ed8', fontSize: '13px' }}>
+          Early support matters — Use alerts to start supportive conversations,
+          not to label students.
+        </p>
       </div>
 
       {error && (
@@ -380,7 +559,11 @@ function App() {
           color: '#b91c1c'
         }}>
           {error}
-          <button onClick={() => setError('')} style={{ float: 'right' }}>
+          <button
+            onClick={() => setError('')}
+            style={{ float: 'right', border: 'none', background: 'transparent', cursor: 'pointer' }}
+            aria-label="Close error"
+          >
             <X size={16} />
           </button>
         </div>
@@ -466,7 +649,9 @@ function App() {
               })}
             >
               <CheckCircle2 size={16} />
-              {followups[s.id]?.contacted ? 'Contact completed' : 'Mark contact completed'}
+              {followups[s.id]?.contacted
+                ? 'Contact completed'
+                : 'Mark contact completed'}
             </button>
           </div>
         ))}
@@ -482,14 +667,23 @@ function App() {
           marginBottom: '16px'
         }}>
           <input
-            style={{ ...styles.input, flex: 1, minWidth: '180px', marginBottom: 0 }}
+            style={{
+              ...styles.input,
+              flex: 1,
+              minWidth: '180px',
+              marginBottom: 0
+            }}
             placeholder="Search student or grade..."
             value={search}
             onChange={e => setSearch(e.target.value)}
           />
 
           <select
-            style={{ ...styles.input, width: '160px', marginBottom: 0 }}
+            style={{
+              ...styles.input,
+              width: '160px',
+              marginBottom: 0
+            }}
             value={filter}
             onChange={e => setFilter(e.target.value)}
           >
@@ -497,6 +691,7 @@ function App() {
             <option>High</option>
             <option>Medium</option>
             <option>Low</option>
+            <option>At risk</option>
           </select>
         </div>
 
@@ -504,7 +699,11 @@ function App() {
           <p>No students found.</p>
         ) : (
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '700px' }}>
+            <table style={{
+              width: '100%',
+              borderCollapse: 'collapse',
+              minWidth: '700px'
+            }}>
               <thead>
                 <tr>
                   {['Name', 'Grade', 'Attendance', 'Marks', 'Income', 'Risk'].map(h => (
@@ -518,7 +717,11 @@ function App() {
               </thead>
               <tbody>
                 {filteredStudents.map(s => (
-                  <tr key={s.id} onClick={() => setSelected(s)} style={{ cursor: 'pointer' }}>
+                  <tr
+                    key={s.id}
+                    onClick={() => setSelected(s)}
+                    style={{ cursor: 'pointer' }}
+                  >
                     <td style={{ padding: '12px', borderBottom: '1px solid #eee' }}>{s.name}</td>
                     <td style={{ padding: '12px', borderBottom: '1px solid #eee' }}>{s.grade || '-'}</td>
                     <td style={{
@@ -565,11 +768,17 @@ function App() {
               justifyContent: 'space-between',
               alignItems: 'center'
             }}>
-              <h2>Add student</h2>
-              <button onClick={() => setShowForm(false)}><X /></button>
+              <h2>{editingId !== null ? 'Edit student' : 'Add student'}</h2>
+              <button
+                type="button"
+                onClick={closeForm}
+                aria-label="Close form"
+              >
+                <X />
+              </button>
             </div>
 
-            <form onSubmit={addStudent}>
+            <form onSubmit={saveStudent}>
               <label>Student name *</label>
               <input
                 style={styles.input}
@@ -649,7 +858,9 @@ function App() {
                     color: attendancePreview !== null && attendancePreview < 75
                       ? '#dc2626' : '#16a34a'
                   }}>
-                    {attendancePreview !== null ? `${attendancePreview}%` : '--'}
+                    {attendancePreview !== null
+                      ? `${attendancePreview}%`
+                      : '--'}
                   </h2>
 
                   {attendancePreview !== null && (
@@ -687,10 +898,15 @@ function App() {
               />
 
               <button
+                type="submit"
                 style={{ ...styles.button, width: '100%' }}
                 disabled={loading || attendancePreview === null}
               >
-                {loading ? 'Saving...' : 'Save student'}
+                {loading
+                  ? 'Saving...'
+                  : editingId !== null
+                    ? 'Update student'
+                    : 'Save student'}
               </button>
             </form>
           </div>
@@ -713,30 +929,73 @@ function App() {
             borderRadius: '16px',
             padding: '24px',
             width: '100%',
-            maxWidth: '450px'
+            maxWidth: '450px',
+            maxHeight: '90vh',
+            overflowY: 'auto'
           }}>
-            <button style={{ float: 'right' }} onClick={() => setSelected(null)}>
+            <button
+              style={{ float: 'right' }}
+              onClick={() => setSelected(null)}
+              aria-label="Close student details"
+            >
               <X />
             </button>
+
             <h2>{selected.name}</h2>
             <p>Grade: {selected.grade || '-'}</p>
             <p>Parent phone: {selected.parent_phone || 'Not provided'}</p>
             <p>Age: {selected.age || '-'}</p>
+            <p>Days present: {selected.present_days ?? '-'}</p>
+            <p>Working days: {selected.working_days ?? '-'}</p>
             <p>Attendance: {selected.attendance}%</p>
             <p>Marks: {selected.marks}%</p>
             <p>Family income: ₹{selected.family_income}</p>
             <p>Risk level: <RiskBadge risk={selected.risk_level} /></p>
+
             {selected.attendance < 75 && (
               <p style={{ color: '#dc2626' }}>
                 <AlertTriangle size={16} /> Attendance is below 75%.
               </p>
             )}
-            <button style={styles.button} onClick={() => setSelected(null)}>Close</button>
+
+            <div style={{
+              display: 'flex',
+              gap: '10px',
+              flexWrap: 'wrap',
+              marginTop: '20px'
+            }}>
+              <button
+                style={styles.button}
+                onClick={() => openEditForm(selected)}
+                disabled={loading}
+              >
+                <Pencil size={16} /> Edit student
+              </button>
+
+              <button
+                style={{ ...styles.button, background: '#dc2626' }}
+                onClick={() => deleteStudent(selected)}
+                disabled={loading}
+              >
+                <Trash2 size={16} /> Delete student
+              </button>
+
+              <button
+                style={{ ...styles.button, background: '#64748b' }}
+                onClick={() => setSelected(null)}
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}
 
-      <footer style={{ textAlign: 'center', ...styles.muted, padding: '16px' }}>
+      <footer style={{
+        textAlign: 'center',
+        ...styles.muted,
+        padding: '16px'
+      }}>
         SchoolTrack · Early support matters
       </footer>
     </div>
@@ -767,8 +1026,17 @@ function Stat({
 
 function RiskBadge({ risk }: { risk: string }) {
   const r = (risk || 'Low').toLowerCase()
-  const color = r === 'high' ? '#dc2626' : r === 'medium' ? '#d97706' : '#16a34a'
-  const background = r === 'high' ? '#fee2e2' : r === 'medium' ? '#fef3c7' : '#dcfce7'
+  const color = r === 'high'
+    ? '#dc2626'
+    : r === 'medium'
+      ? '#d97706'
+      : '#16a34a'
+
+  const background = r === 'high'
+    ? '#fee2e2'
+    : r === 'medium'
+      ? '#fef3c7'
+      : '#dcfce7'
 
   return (
     <span style={{
