@@ -156,12 +156,6 @@ For local development:
 - Backend API: `http://127.0.0.1:8000`
 - Frontend: `http://localhost:5173`
 
-Make sure the frontend API configuration points to the correct backend URL.
-
-For deployment, use the deployed backend API URL.
-
-Do not upload passwords or secret keys to GitHub.
-
 ## 10. Backend Installation & Startup
 
 Open a terminal and navigate to the backend directory:
@@ -297,5 +291,8 @@ https://github.com/meghana422007/school-dropout-tracking-system
 SchoolTrack is an academic project focused on identifying students who may be at risk of dropping out of school.
 
 It helps teachers monitor student progress, recognize warning signs, and provide timely support through better follow-up and intervention.
-
 **Early Identification. Timely Support. Better Opportunities.**
+## Future Improvements
+- Automated attendance monitoring
+- Improved dropout risk prediction
+- Parent notification system
