@@ -293,3 +293,7 @@ SchoolTrack is an academic project focused on identifying students who may be at
 It helps teachers monitor student progress, recognize warning signs, and provide timely support through better follow-up and intervention.
 
 **Early Identification. Timely Support. Better Opportunities.**
+## Future Improvements
+- Automated attendance monitoring
+- Improved dropout risk prediction
+- Parent notification system
