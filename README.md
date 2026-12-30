@@ -1,7 +1,7 @@
 # SchoolTrack
 ## Student Dropout Tracking and Follow-up System
 ### An Early Warning and Student Support Platform
-
+### SchoolTrack project documentation.
 ## 1. Project Introduction
 
 SchoolTrack is a web-based Student Dropout Tracking and Follow-up System designed to help teachers identify students who may be at risk of dropping out of school.
@@ -299,4 +299,3 @@ SchoolTrack is an academic project focused on identifying students who may be at
 It helps teachers monitor student progress, recognize warning signs, and provide timely support through better follow-up and intervention.
 
 **Early Identification. Timely Support. Better Opportunities.**
-            
