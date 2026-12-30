@@ -1,0 +1,24 @@
+name: SchoolTrack CI
+
+on: [push]
+
+jobs:
+  quality-check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Check whitespace errors
+        run: |
+          if git rev-parse HEAD^ >/dev/null 2>&1; then
+            git diff --check HEAD^ HEAD
+          else
+            git show --format= --check HEAD
+          fi
+
+      - name: Display success message
+        run: echo "SchoolTrack quality check passed!"
